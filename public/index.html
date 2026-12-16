@@ -88,7 +88,7 @@ section code{display:block;background:var(--base);border-radius:12px;padding:12p
 <path fill="#c9a8ff" d="M18 25q1 12 11 13-10 1-11 13-1-12-11-13 10-1 11-13M161 73q2 16 14 17-12 1-14 17-2-16-14-17 12-1 14-17"/><circle cx="154" cy="19" r="4" fill="#9660ff"/><circle cx="27" cy="103" r="3" fill="#965fff"/></svg>
 <h1>Скачать <em>видео</em> по ссылке</h1><p>Вставьте ссылку, выберите качество и скачайте видео</p>
 <form><div class="field"><svg aria-hidden="true"><use href="#link"/></svg><input id="url" aria-label="Ссылка на видео" placeholder="Вставьте ссылку на видео" autocomplete="off" inputmode="url"><button class="paste" type="button" aria-label="Вставить"><svg aria-hidden="true"><use href="#clip"/></svg> Вставить</button></div>
-<div class="row"><label><svg aria-hidden="true"><use href="#quality"/></svg><select id="qualitySelect" aria-label="Качество"><option value="best">Лучшее качество</option><option value="2160">4K · 2160p</option><option value="1440">2K · 1440p</option><option value="1080">Full HD · 1080p</option><option value="720">HD · 720p</option><option value="480">480p</option><option value="360">360p</option><option value="low">Минимум · 144p</option></select><svg aria-hidden="true"><use href="#chev"/></svg></label><button id="download"><svg aria-hidden="true"><use href="#down"/></svg> Скачать видео</button></div><div role="status" id="msg"></div></form><button hidden id="direct">YouTube · 4K со звуком на устройстве ↗</button>
+<div class="row"><label><svg aria-hidden="true"><use href="#quality"/></svg><select id="qualitySelect" aria-label="Качество"><option value="best">Лучшее качество</option><option value="2160">4K · 2160p</option><option value="1440">2K · 1440p</option><option value="1080">Full HD · 1080p</option><option value="720">HD · 720p</option><option value="480">480p</option><option value="360">360p</option><option value="low">Минимум · 144p</option></select><svg aria-hidden="true"><use href="#chev"/></svg></label><button id="download"><svg aria-hidden="true"><use href="#down"/></svg> Скачать видео</button></div><small id="notice" hidden style="margin:14px 6px 0;color:var(--muted);line-height:1.5"></small><div role="status" id="msg"></div></form><button hidden id="direct">YouTube · 4K со звуком на устройстве ↗</button>
 <div class="features"><span><svg aria-hidden="true"><use href="#bolt"/></svg> До 4K</span><span><svg aria-hidden="true"><use href="#shield"/></svg> Без регистрации</span><span><svg aria-hidden="true"><use href="#infinite"/></svg> 17 платформ</span></div><button id="sites">YouTube · TikTok · Instagram · Reddit <strong>+13</strong></button></main>
 <footer>Скачивайте только видео, на которые у вас есть права.<button id="help">Как это работает?</button></footer>
 <dialog><button onclick="this.parentNode.close()" aria-label="Закрыть">✕</button><section></section></dialog>
@@ -209,7 +209,15 @@ function youtubeId(raw){
  return id&&/^[a-zA-Z0-9_-]{11}$/.test(id)?id:''
  }catch{return ''}
 }
-function refreshDirect(){$('#direct').hidden=!youtubeId(input.value.trim())}
+function refreshDirect(){
+ const yt=!!youtubeId(input.value.trim()),q=$('#qualitySelect').value
+ $('#direct').hidden=!yt
+ const notice=$('#notice')
+ notice.hidden=local||!yt||!['best','2160','1080'].includes(q)
+ notice.style.display=notice.hidden?'none':'block'
+ notice.textContent=(q==='1080'?'Для 1080p':'Если 4K недоступно, для загрузки до 1080p')+' ссылка на ролик передаётся SaveDock. Лимит сервиса — 500 МБ и 2 загрузки в сутки на IP сервера. Частота кадров зависит от источника.'
+}
+$('#qualitySelect').onchange=refreshDirect
 input.addEventListener('input',refreshDirect)
 $('#direct').onclick=()=>{
  const id=youtubeId(input.value.trim())
@@ -260,7 +268,22 @@ $('form').onsubmit=async e=>{
  if(location.hostname!=='127.0.0.1'){
   msg.textContent='Готовим видео. Не закрывайте эту вкладку…'
   const request=()=>fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({url,q})})
-  let r=await request()
+  const videoId=youtubeId(url)
+  const useDock=videoId&&['best','2160','1080'].includes(q)
+  let r=useDock&&q==='1080'?null:await request().catch(()=>null)
+  if(useDock&&!r?.ok){
+   msg.textContent=q==='1080'?'Готовим видео до 1080p со звуком…':'4K недоступно. Пробуем 1080p со звуком…'
+   const backup=await fetch('/api/youtube',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({id:videoId})})
+   const data=await backup.json()
+   if(!backup.ok){msg.textContent=data.error||'Видео недоступно.';return}
+   const a=document.createElement('a')
+   a.href=data.url;a.rel='noreferrer';a.referrerPolicy='no-referrer';a.textContent='Сохранить файл'
+   msg.textContent=(data.quality||'Видео готово')+' · '+(data.size?Math.round(data.size/1000000)+' МБ · ':'')
+   msg.append(a);a.click()
+   save([{url,q,label:data.quality||label,date:Date.now(),title:data.title||'YouTube'},...records()])
+   return
+  }
+  if(!r)throw Error()
   if([502,503].includes(r.status)){
    msg.textContent='Сервер занят. Повторяем загрузку…'
    await new Promise(resolve=>setTimeout(resolve,2000))
