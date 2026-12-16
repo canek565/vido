@@ -1,11 +1,12 @@
 import http from 'node:http'
 import handler from './api/download.mjs'
+import youtube from './api/youtube.mjs'
 
 let busy=false
 const origin='https://vido-topaz.vercel.app'
 http.createServer(async(req,res)=>{
  if(req.url==='/health'){res.end('ok');return}
- if(req.url!=='/api/download'||req.headers.origin!==origin){
+ if(!['/api/download','/api/youtube'].includes(req.url)||req.headers.origin!==origin){
   res.writeHead(403).end();return
  }
  res.setHeader('Access-Control-Allow-Origin',origin)
@@ -22,6 +23,11 @@ http.createServer(async(req,res)=>{
   for await(const chunk of req){
    body+=chunk
    if(body.length>4096){res.status(413).end();return}
+  }
+  if(req.url==='/api/youtube'){
+   req.body=JSON.parse(body)
+   await youtube(req,res)
+   return
   }
   const {url,q}=JSON.parse(body)
   const u=new URL(url)
