@@ -210,7 +210,7 @@ function youtubeId(raw){
  }catch{return ''}
 }
 async function autoHD(id,url,q){
- msg.textContent=q==='1080'?'Получаем видео и звук…':'4K недоступно. Готовим Full HD…'
+ msg.textContent=q==='1080'?'Получаем дорожки видео и звука…':'4K недоступно. Готовим Full HD…'
  const r=await fetch('/api/youtube',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({id})})
  if(!r.ok){msg.textContent=r.status===429?'Поставщик видео временно ограничил запросы. Попробуйте позже.':'Сервис не смог получить обе дорожки. Попробуйте позже.';return}
  const title=decodeURIComponent(r.headers.get('X-Title')||id)
