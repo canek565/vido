@@ -23,8 +23,8 @@ export async function download(j,url,q){
   fs.mkdirSync(dir,{recursive:true})
   const cap=q==='best'?'':q==='low'?'[height<=240]':'[height<='+q+']'
 
-  const format='bv*'+cap+'+ba/b'+cap+(q==='low'?'/wv*+wa/w':cap?'/b[height<=?'+q+']':'')
-  await run(j,'yt-dlp',['--ignore-config','--no-cache-dir','--no-live-from-start','--playlist-items','1','--max-filesize','850M','--use-extractors','youtube,tiktok,tiktokvm,instagram','--no-playlist','--no-simulate','--newline','--encoding','utf-8','--js-runtimes','node','--ffmpeg-location','bin','--print','before_dl:TITLE:%(title)s','--progress','-f',format,'-o',dir+'/source.%(ext)s','--',url])
+  const format=(q==='low'?'bv[height<=144][vcodec^=avc]+ba[ext=m4a]/':'')+'bv*'+cap+'+ba/b'+cap+(q==='low'?'/wv*+wa/w':cap?'/b[height<=?'+q+']':'')
+  await run(j,'yt-dlp',['--ignore-config','--no-cache-dir','--no-live-from-start','--playlist-items','1','--max-filesize','850M','--use-extractors','youtube,tiktok,tiktokvm,instagram,reddit,twitter,facebook,facebookreel,facebookredirecturl,vimeo,twitchclips,twitchvod,vk,dailymotion,pinterest,bluesky,bilibili,streamable,coub,rutube,9gag','--no-playlist','--no-simulate','--newline','--encoding','utf-8','--js-runtimes','node','--ffmpeg-location','bin','--print','before_dl:TITLE:%(title)s','--progress','-f',format,'-o',dir+'/source.%(ext)s','--',url])
   const src=fs.readdirSync(dir).find(f=>/^source\.\w+$/.test(f))
   if(!src)throw Error()
   j.file=dir+'/'+src
@@ -36,6 +36,6 @@ export async function download(j,url,q){
   await run(j,'ffmpeg',['-v','error','-i',j.file,'-map','0:a:0','-t','1','-f','null','-']).catch(()=>{j.silent=true})
   j.ready=true
  }catch(e){
-  j.error=/Unsupported URL/.test(e.message)?'Сайт не поддерживается. Попробуйте прямую ссылку на видео.':/format is not available/.test(e.message)?'Такого качества нет. Выберите лучшее доступное.':'Не удалось получить видео. Проверьте ссылку, подключение и доступ к ролику.'
+  j.error=/bot|sign in|log in|login required|cookies|403|429/i.test(e.message)?'Платформа ограничила доступ к ролику с сервера или требует входа.':/timed out|timeout/i.test(e.message)?'Сервер не дождался ответа платформы.':/not available in your country/i.test(e.message)?'Видео недоступно в регионе сервера.':/Unsupported URL/.test(e.message)?'Сайт не поддерживается. Попробуйте прямую ссылку на видео.':/format is not available/.test(e.message)?'Такого качества нет. Выберите лучшее доступное.':'Не удалось получить видео. Проверьте ссылку, подключение и доступ к ролику.'
  }
 }

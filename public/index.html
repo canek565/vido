@@ -26,12 +26,34 @@ select{width:100%;appearance:none;outline:none;color:white;padding-right:24px;he
 footer{font-size:13px;color:#89849c;border-top:1px solid #ffffff11;margin-bottom:0}footer button{color:#b6b0c8;padding:0}
 dialog{background:#1b1929;border:1px solid #ffffff22;border-radius:22px;width:min(470px,92%);padding:25px;overflow-wrap:anywhere}dialog::backdrop{background:#05040bcc;backdrop-filter:blur(6px)}dialog button{float:right}dialog p,li{font-size:16px;line-height:1.6;margin:10px 0}a{color:#c2a6ff}#msg:not(:empty){margin-top:18px;color:#d4c6ff;font-size:15px}
 @media(max-width:620px){main{padding:23px 0 48px}.hero{width:140px;height:107px}header,footer{padding:20px 0}.row,footer{flex-direction:column;gap:13px}.row>*{width:100%;flex:none!important;height:54px!important}form{padding:12px;margin:25px 0 20px}.field{padding:0 11px;height:58px;gap:6px}.paste{font-size:0;gap:0;padding:9px}.features{gap:12px;font-size:12px;flex-wrap:wrap}span{gap:4px}p{font-size:16px}footer{text-align:center}h1{max-width:350px;margin:12px auto}}
+
+#theme,#sites,.chip,article button,#clear{border:1px solid #ffffff21;background:#ffffff09;border-radius:13px;padding:10px 14px;font-size:14px;color:#ddd7f3}
+#theme{margin-left:auto;margin-right:10px;font-size:18px}#theme b{font:14px Arial}
+#sites{margin:25px auto 0;border-radius:32px;font-size:13px;line-height:1.5}strong{color:#c0a4ff}
+body{--shift:0deg;filter:hue-rotate(var(--shift));transition:filter .4s}
+body[data-theme="ocean"]{--shift:-65deg}body[data-theme="mint"]{--shift:-115deg}body[data-theme="rose"]{--shift:60deg}
+body[data-theme="day"]{filter:invert(1) hue-rotate(180deg)}
+dialog{width:min(550px,94%);max-height:80svh}dialog[open],main{animation:rise .45s ease-out}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.chip{justify-content:flex-start;overflow-wrap:anywhere}
+.chip i{width:18px;height:18px;border-radius:50%;background:var(--swatch)}
+.chip[aria-pressed=true]{border-color:#b699ff;background:#9767ff33}
+section input{width:100%;padding:13px;background:#100f1c;border-radius:12px;margin-bottom:12px}
+article{border-top:1px solid #ffffff21;padding:16px 0;line-height:1.45}article small{display:block;color:#c1bbd2;margin:5px 0 12px}section article button,section #clear{float:none;display:inline-flex;margin-right:8px}
+.hero{animation:float 5s ease-in-out infinite}#waves{animation:wave 10s ease-in-out infinite alternate}
+button:hover{transform:translateY(-2px)}button:active{transform:scale(.97)}
+form{transition:box-shadow .3s}form:focus-within{box-shadow:0 0 42px #905bff38}
+#download:disabled svg{animation:float .85s infinite}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes float{50%{transform:translateY(-8px) rotate(3deg)}}
+@keyframes wave{to{transform:translateY(7%) scaleY(.8);opacity:.6}}
+@media(max-width:480px){#theme b{display:none}#sites{font-size:11px}#history{padding:11px}.chip{padding:10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 16v3q0 2 2 2h12q2 0 2-2v-3" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="time" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2m2 7a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="clip" viewBox="0 0 24 24"><path d="M9 5H6q-2 0-2 2v13q0 2 2 2h12q2 0 2-2V7q0-2-2-2h-3M9 3h6v4H9Z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="quality" viewBox="0 0 24 24"><path d="M3 5h18v13H3zM9 21h6M9 9l6 3-6 3z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3 6q0 12 9 16 9-4 9-16ZM8 12l3 3 5-6" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="infinite" viewBox="0 0 24 24"><path d="M12 12C4-2-3 21 7 17c4-1 6-9 10-10 10-4 3 19-5 5Z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
 </defs></svg>
 <svg id="waves" viewBox="0 0 1440 520" preserveAspectRatio="none"></svg>
-<header><div class="logo"><svg viewBox="0 0 40 40"><path fill="#9260ff" d="M1 6h12l8 17L30 6h10L25 35H15Z"/><path fill="#cebaff" d="M16 6h10l-5 10Z"/></svg>Vido</div><button id="history"><svg aria-hidden="true"><use href="#time"/></svg> История</button></header>
+<header><div class="logo"><svg viewBox="0 0 40 40"><path fill="#9260ff" d="M1 6h12l8 17L30 6h10L25 35H15Z"/><path fill="#cebaff" d="M16 6h10l-5 10Z"/></svg>Vido</div><button id="theme" aria-label="Темы оформления">◐ <b>Темы</b></button><button id="history"><svg aria-hidden="true"><use href="#time"/></svg> История</button></header>
 <main>
 <svg class="hero" viewBox="0 0 180 130">
 <defs><linearGradient id="g" x2=".6" y2="1"><stop stop-color="#e1caff"/><stop offset=".25" stop-color="#a36aff"/><stop offset=".75" stop-color="#6630f5"/><stop offset="1" stop-color="#9c68ff"/></linearGradient>
@@ -41,7 +63,7 @@ dialog{background:#1b1929;border:1px solid #ffffff22;border-radius:22px;width:mi
 <h1>Скачать <em>видео</em> по ссылке</h1><p>Вставьте ссылку, выберите качество и скачайте видео</p>
 <form><div class="field"><svg aria-hidden="true"><use href="#link"/></svg><input id="url" aria-label="Ссылка на видео" placeholder="Вставьте ссылку на видео" autocomplete="off" inputmode="url"><button class="paste" type="button" aria-label="Вставить"><svg aria-hidden="true"><use href="#clip"/></svg> Вставить</button></div>
 <div class="row"><label><svg aria-hidden="true"><use href="#quality"/></svg><select id="qualitySelect" aria-label="Качество"><option value="best">Лучшее качество</option><option value="2160">4K · 2160p</option><option value="1440">2K · 1440p</option><option value="1080">Full HD · 1080p</option><option value="720">HD · 720p</option><option value="480">480p</option><option value="360">360p</option><option value="low">Минимум · 144p</option></select><svg aria-hidden="true"><use href="#chev"/></svg></label><button id="download"><svg aria-hidden="true"><use href="#down"/></svg> Скачать видео</button></div><div role="status" id="msg"></div></form>
-<div class="features"><span><svg aria-hidden="true"><use href="#bolt"/></svg> До 4K</span><span><svg aria-hidden="true"><use href="#shield"/></svg> Без регистрации</span><span><svg aria-hidden="true"><use href="#infinite"/></svg> YouTube · TikTok · Instagram</span></div></main>
+<div class="features"><span><svg aria-hidden="true"><use href="#bolt"/></svg> До 4K</span><span><svg aria-hidden="true"><use href="#shield"/></svg> Без регистрации</span><span><svg aria-hidden="true"><use href="#infinite"/></svg> 17 платформ</span></div><button id="sites">YouTube · TikTok · Instagram · Reddit <strong>+13</strong></button></main>
 <footer>Скачивайте только видео, на которые у вас есть права.<button id="help">Как это работает?</button></footer>
 <dialog><button onclick="this.parentNode.close()" aria-label="Закрыть">✕</button><section></section></dialog>
 <script>
@@ -55,24 +77,78 @@ $('.paste').onclick=async()=>{
  input.focus()
 }
 $('#help').onclick=()=>{
- section.innerHTML='<h2>Как скачать видео</h2><p>Скопируйте адрес открытого ролика или прямую ссылку на файл. Вставьте её и нажмите «Скачать видео».</p><p>Выбранное разрешение задаёт верхнюю границу для известных форматов. Если качество неизвестно, оригинал может быть больше. Режим 144p дополнительно сжимает файл.</p><p>Поддерживаются публичные ролики YouTube, TikTok и Instagram по HTTPS. Время обработки ограничено 5 минутами. Большие файлы могут не загрузиться. Некоторые требуют входа или блокируют загрузки. Видео с DRM недоступны.</p><p>История хранится в этом браузере. Сохраните файл до закрытия вкладки.</p>'
+ section.innerHTML='<h2>Как скачать видео</h2><p>Скопируйте адрес открытого ролика или прямую ссылку на файл. Вставьте её и нажмите «Скачать видео».</p><p>Выбранное разрешение задаёт верхнюю границу для известных форматов. Если качество неизвестно, оригинал может быть больше. Режим 144p дополнительно сжимает файл.</p><p>Поддерживаются публичные ролики из каталога платформ по HTTPS. Время обработки ограничено 5 минутами. Большие файлы могут не загрузиться. Некоторые требуют входа или блокируют загрузки. Видео с DRM недоступны.</p><p>История хранится в этом браузере. Сохраните файл до закрытия вкладки.</p>'
  modal.showModal()
 }
-const records=()=>JSON.parse(localStorage.vido||'[]')
+
+const sites={"YouTube":"youtube.com m.youtube.com youtu.be shorts.youtube.com","TikTok":"tiktok.com vm.tiktok.com vt.tiktok.com","Instagram":"instagram.com","Reddit":"reddit.com old.reddit.com v.redd.it redd.it","X / Twitter":"x.com twitter.com","Facebook":"facebook.com m.facebook.com fb.watch","Vimeo":"vimeo.com player.vimeo.com","Twitch":"twitch.tv clips.twitch.tv","VK":"vk.com vkvideo.ru","Dailymotion":"dailymotion.com dai.ly","Pinterest":"pinterest.com pin.it","Bluesky":"bsky.app","Bilibili":"bilibili.com b23.tv","Streamable":"streamable.com","Coub":"coub.com","RuTube":"rutube.ru","9GAG":"9gag.com"}
+const themes={night:['Ночь','#946aff'],ocean:['Океан','#54bcff'],mint:['Мята','#4de7bb'],rose:['Роза','#ff74c8'],day:['День','#fff']}
+function read(key,fallback){try{return localStorage.getItem(key)||fallback}catch{return fallback}}
+const records=()=>{try{return JSON.parse(read('vido','[]'))}catch{return []}}
+function save(list){try{localStorage.vido=JSON.stringify(list.slice(0,100))}catch{}}
+function el(parent,tag,text,fn){
+ const n=document.createElement(tag);n.textContent=text;parent.append(n);if(fn)n.onclick=fn;return n
+}
+function panel(title){
+ section.replaceChildren();el(section,'h2',title);if(!modal.open)modal.showModal()
+}
+document.body.dataset.theme=read('theme','night')
+$('#theme').onclick=()=>{
+ panel('Оформление')
+ const grid=el(section,'div','');grid.className='grid'
+ for(const [key,[name,color]] of Object.entries(themes)){
+ const b=el(grid,'button',name,()=>{
+ document.body.dataset.theme=key;try{localStorage.theme=key}catch{};modal.close()
+ })
+ b.className='chip';b.setAttribute('aria-pressed',key===document.body.dataset.theme)
+ const i=document.createElement('i');i.style.setProperty('--swatch',color);b.prepend(i)
+ }
+}
+$('#sites').onclick=()=>{
+ panel('Платформы')
+ el(section,'p','Нажмите на платформу, чтобы открыть её. Для Reddit скопируйте ссылку на сам пост с видео. Доступность зависит от ролика и региона.')
+ const grid=el(section,'div','');grid.className='grid'
+ for(const [name,hosts] of Object.entries(sites)){
+ const a=el(grid,'a',name);a.href='https://'+hosts.split(' ')[0];a.target='_blank';a.rel='noopener noreferrer';a.className='chip'
+ }
+}
 $('#history').onclick=()=>{
- section.innerHTML='<h2>История загрузок</h2>'
- if(!records().length)section.innerHTML+='<p>Здесь появятся ваши скачанные видео.</p>'
- else{
- for(const r of records()){
- let p=document.createElement('p'),a=document.createElement('button')
- p.textContent=r.title+' · '+r.label
- a.textContent='Повторить';a.style.color='#b99aff'
- a.onclick=()=>{input.value=r.url;$('#qualitySelect').value=r.q;modal.close();$('form').requestSubmit()}
- p.prepend(a);section.append(p)
+ panel('История загрузок')
+ if(!records().length){el(section,'p','Здесь появятся ваши скачанные видео.');return}
+ const search=el(section,'input','');search.placeholder='Поиск по названию, сайту или качеству'
+ const list=el(section,'div','')
+ function render(){
+ list.replaceChildren()
+ records().forEach((r,index)=>{
+ const host=new URL(r.url).hostname.replace(/^www[.]/,'')
+ const platform=Object.keys(sites).find(k=>sites[k].split(' ').includes(host))||host
+ if(!(r.title+' '+platform+' '+r.label+' '+host).toLowerCase().includes(search.value.trim().toLowerCase()))return
+ const item=el(list,'article','');el(item,'b',r.title)
+ el(item,'small',[platform,r.label,r.date&&new Date(r.date).toLocaleString('ru-RU')].filter(Boolean).join(' · '))
+ el(item,'button','Повторить',()=>{input.value=r.url;$('#qualitySelect').value=r.q;modal.close();$('form').requestSubmit()}).disabled=btn.disabled
+ el(item,'button','Удалить',()=>{save(records().filter((_,i)=>i!==index));render()})
+ })
+ if(!list.children.length)el(list,'p','Нет записей')
  }
- const clear=document.createElement('button');clear.textContent='Очистить историю';clear.onclick=()=>{localStorage.removeItem('vido');modal.close()};section.append(clear)
+ search.oninput=render;render()
+ el(section,'button','Очистить историю',()=>{if(confirm('Удалить всю историю загрузок?')){save([]);modal.close()}}).id='clear'
+}
+
+const local=location.hostname==='127.0.0.1'
+if(local&&location.hash){
+ const params=new URLSearchParams(location.hash.slice(1))
+ const q=params.get('q')
+ if([...$('#qualitySelect').options].some(o=>o.value===q)){
+ input.value=params.get('url')||'';$('#qualitySelect').value=q
+ msg.textContent='Ссылка перенесена. Нажмите «Скачать видео».'
+ window.history.replaceState(null,'','/')
  }
- modal.showModal()
+}
+function fallback(url,q){
+ const a=el(msg,'a','Скачать через локальный Vido')
+ a.href='http://127.0.0.1:8871/#'+new URLSearchParams({url,q})
+ a.target='_blank';a.rel='noopener noreferrer';a.style.display='block'
+ el(msg,'small','На этом компьютере должен быть запущен start.cmd.')
 }
 $('form').onsubmit=async e=>{
  e.preventDefault()
@@ -83,12 +159,16 @@ $('form').onsubmit=async e=>{
  if(location.hostname!=='127.0.0.1'){
   msg.textContent='Готовим видео. Не закрывайте эту вкладку…'
   const r=await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({url,q})})
-  if(!r.ok){msg.textContent=r.status===422?'Ролик недоступен или не укладывается в ограничения сервера. Попробуйте другое качество.':'Не удалось загрузить видео. Попробуйте позже.';return}
+  if(!r.ok){
+   const info=await r.json().catch(()=>({}))
+   msg.textContent=info.error||'Сервер не смог обработать эту ссылку.'
+   fallback(url,q);return
+  }
   const blob=await r.blob()
   if(!blob.size)throw Error()
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Vido.'+r.headers.get('X-Ext');a.textContent='Сохранить файл'
   msg.textContent=r.headers.get('X-Silent')==='1'?'Видео без аудиодорожки · ':'Видео готово · ';msg.append(a);a.click()
-  try{localStorage.vido=JSON.stringify([{url,q,label,title:new URL(url).hostname},...records()].slice(0,20))}catch{}
+  save([{url,q,label,date:Date.now(),title:decodeURIComponent(r.headers.get('X-Title')||'')||new URL(url).hostname},...records()])
   return
  }
  const {id,error}=await (await fetch('/start',{method:'POST',headers:{'X-Vido':'1'},body:JSON.stringify({url,q})})).json()
@@ -101,11 +181,11 @@ $('form').onsubmit=async e=>{
  if(j.ready){
  const a=document.createElement('a');a.href='/file/'+id;a.textContent='Сохранить файл';a.download=''
  msg.textContent=j.silent?'Видео без аудиодорожки · ':'Видео готово · ';msg.append(a);a.click()
- try{localStorage.vido=JSON.stringify([{url,q,label,title:j.title},...records()].slice(0,20))}catch{}
+ save([{url,q,label,date:Date.now(),title:j.title},...records()])
  return
  }
  }
- }catch{msg.textContent=location.hostname==='127.0.0.1'?'Сервер недоступен. Запустите start.cmd и повторите попытку.':'Загрузка прервалась. Попробуйте снизить качество.'}
+ }catch{msg.textContent=location.hostname==='127.0.0.1'?'Сервер недоступен. Запустите start.cmd и повторите попытку.':'Загрузка прервалась. Попробуйте снизить качество.';if(!local)fallback(url,q)}
  finally{btn.disabled=false}
 }
 </script></html>
