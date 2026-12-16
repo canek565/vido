@@ -17,13 +17,7 @@ async function* stream(url,signal){
   for(let attempt=0;attempt<2;attempt++){
    try{
     const end=Math.min(start+8*1024*1024-1,(total??Infinity)-1)
-    let r
-    for(let hop=0;hop<5;hop++){
-     r=await fetch(url,{redirect:'manual',headers:{Range:'bytes='+start+'-'+end},signal:AbortSignal.any([signal,AbortSignal.timeout(25000)])})
-     if(r.status<300||r.status>=400)break
-     await r.body?.cancel()
-     url=media(new URL(r.headers.get('location'),url).href)
-    }
+    const r=await fetch(url,{redirect:'error',headers:{Range:'bytes='+start+'-'+end},signal:AbortSignal.any([signal,AbortSignal.timeout(25000)])})
     const range=r.headers.get('content-range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/)
     if(r.status!==206||!range||Number(range[1])!==start||Number(range[2])>end||Number(range[3])>2500000000){
      await r.body?.cancel()
@@ -76,7 +70,7 @@ export default async function handler(req,res){
   if(!res.headersSent)throw Error('empty')
   res.end()
  }catch(e){
-  if(!res.headersSent)res.status(502).json({stage,code:/^(media_\d+|mux|incomplete|empty|invalid_source)$/.test(e.message)?e.message:String(e.cause?.code||e.code||e.name).slice(0,35)})
+  if(!res.headersSent)res.status(502).json({stage,code:/^(media_\d+|mux|incomplete|empty|invalid_source)$/.test(e.message)?e.message:'failed'})
   else res.destroy()
  }finally{
   if(proc&&proc.exitCode===null)proc.kill()
