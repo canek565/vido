@@ -2,10 +2,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
-    "api/youtube.mjs": {
-      "maxDuration": 300,
-      "includeFiles": "bin/ffmpeg"
-    },
+    "api/youtube.mjs": {"maxDuration": 240},
     "api/download.mjs": {
       "maxDuration": 300,
       "includeFiles": "bin/**"
