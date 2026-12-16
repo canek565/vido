@@ -211,212 +211,7 @@ impl Vido {
     }
 }
 
-impl eframe::App for Vido {
-    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        self.tick(ctx);
-        let accents = [
-            Color32::from_rgb(126, 77, 239),
-            Color32::from_rgb(0, 133, 124),
-            Color32::from_rgb(185, 65, 119),
-            Color32::from_rgb(54, 99, 218),
-        ];
-        let a = accents[self.theme];
-        let light = self.theme == 3;
-        let mut v = if light {
-            Visuals::light()
-        } else {
-            Visuals::dark()
-        };
-        v.selection.bg_fill = a;
-        v.panel_fill = if light {
-            Color32::from_rgb(242, 245, 252)
-        } else {
-            Color32::from_rgb(15, 15, 25)
-        };
-        v.widgets.inactive.bg_fill = if light {
-            Color32::WHITE
-        } else {
-            Color32::from_rgb(42, 41, 60)
-        };
-        v.widgets.hovered.bg_fill = a;
-        ctx.set_visuals(v);
-        CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .fill(ctx.style().visuals.panel_fill)
-                    .inner_margin(28),
-            )
-            .show(ctx, |ui| {
-                ui.spacing_mut().item_spacing = vec2(10., 10.);
-                ui.spacing_mut().button_padding = vec2(13., 8.);
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(36., 36.), Sense::hover());
-                    ui.painter().rect_filled(r, 10., a);
-                    ui.painter().arrow(
-                        r.center() - vec2(0., 10.),
-                        vec2(0., 17.),
-                        Stroke::new(3.0f32, Color32::WHITE),
-                    );
-                    ui.painter().hline(
-                        r.x_range().shrink(9.),
-                        r.center().y + 11.,
-                        Stroke::new(2.0f32, Color32::WHITE),
-                    );
-                    ui.label(RichText::new("Vido").strong().size(27.));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Папка загрузок").clicked() {
-                            let _ = fs::create_dir_all(folder());
-                            let _ = Command::new("explorer.exe").arg(folder()).spawn();
-                        }
-                        for (i, color) in accents.iter().enumerate() {
-                            let (r, res) = ui.allocate_exact_size(vec2(22., 26.), Sense::click());
-                            ui.painter().circle_filled(r.center(), 8., *color);
-                            if self.theme == i {
-                                ui.painter().circle_stroke(
-                                    r.center(),
-                                    11.,
-                                    Stroke::new(1.0f32, *color),
-                                );
-                            }
-                            if res
-                                .on_hover_text(["Сирень", "Мята", "Роза", "Светлая"][i])
-                                .clicked()
-                            {
-                                self.theme = i;
-                                self.persist();
-                            }
-                        }
-                    });
-                });
-                ui.add_space(22.);
-                ui.label(RichText::new("Скачать по ссылке").size(29.).strong());
-                ui.weak(
-                    "YouTube   •   TikTok   •   Instagram   •   Reddit   •   и другие платформы",
-                );
-                ui.add_space(6.);
-                Frame::new()
-                    .inner_margin(18)
-                    .corner_radius(18)
-                    .fill(if light {
-                        Color32::WHITE
-                    } else {
-                        Color32::from_rgb(28, 27, 43)
-                    })
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let field = ui.add_sized(
-                                [ui.available_width() - 110., 44.],
-                                TextEdit::singleline(&mut self.url)
-                                    .hint_text("https://…")
-                                    .margin(12.)
-                                    .font(TextStyle::Body),
-                            );
-                            if ui.add_sized([100., 44.], Button::new("Вставить")).clicked()
-                            {
-                                if let Ok(s) =
-                                    arboard::Clipboard::new().and_then(|mut b| b.get_text())
-                                {
-                                    self.url = s.trim().into();
-                                }
-                            }
-                            if self.url.is_empty() {
-                                field.request_focus();
-                            }
-                        });
-                        ui.spacing_mut().interact_size.y = 42.;
-                        ui.horizontal(|ui| {
-                            ComboBox::from_id_salt("quality")
-                                .width(185.)
-                                .selected_text(QUAL[self.q])
-                                .show_ui(ui, |ui| {
-                                    for (i, s) in QUAL.iter().enumerate() {
-                                        ui.selectable_value(&mut self.q, i, *s);
-                                    }
-                                });
-                            let label = if self.rx.is_some() {
-                                "Добавить в очередь"
-                            } else if self.q == 8 {
-                                "Скачать MP3"
-                            } else {
-                                "Скачать видео"
-                            };
-                            if ui
-                                .add_sized(
-                                    [ui.available_width(), 44.],
-                                    Button::new(
-                                        RichText::new(label)
-                                            .color(Color32::WHITE)
-                                            .strong()
-                                            .size(17.),
-                                    )
-                                    .fill(a)
-                                    .corner_radius(10),
-                                )
-                                .clicked()
-                                || ui.input(|i| i.key_pressed(Key::Enter))
-                            {
-                                let url = self.url.trim();
-                                if url.starts_with("https://") || url.starts_with("http://") {
-                                    self.queue.push_back((url.to_owned(), self.q));
-                                    self.url.clear();
-                                    self.error.clear();
-                                    self.persist();
-                                    ctx.request_repaint();
-                                } else {
-                                    self.error =
-                                        "Вставьте ссылку на видео, начиная с https://".into();
-                                }
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            if self.rx.is_some() {
-                                ui.spinner();
-                            }
-                            ui.label(&self.status);
-                            if !self.queue.is_empty() {
-                                ui.weak(format!("В очереди: {}", self.queue.len()));
-                            }
-                        });
-                        if !self.error.is_empty() {
-                            ui.colored_label(Color32::from_rgb(228, 92, 104), &self.error);
-                        }
-                    });
-                ui.add_space(7.);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("История").size(20.).strong());
-                    ui.weak(self.history.len().to_string());
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if !self.history.is_empty() && ui.small_button("Очистить список").clicked()
-                        {
-                            self.history.clear();
-                            self.persist();
-                        }
-                    });
-                });
-                ui.separator();
-                if self.history.is_empty() {
-                    ui.add_space(16.);
-                    ui.vertical_centered(|ui| {
-                        ui.weak("Здесь появятся сохранённые файлы");
-                    });
-                }
-                ScrollArea::vertical().show(ui, |ui| {
-                    for p in &self.history {
-                        ui.horizontal(|ui| {
-                            ui.add_sized(
-                                [ui.available_width() - 108., 33.],
-                                Label::new(p.file_name().unwrap_or_default().to_string_lossy())
-                                    .truncate(),
-                            );
-                            if ui.button("Показать").clicked() {
-                                let _ = Command::new("explorer.exe").arg("/select,").arg(p).spawn();
-                            }
-                        });
-                    }
-                });
-            });
-    }
-}
+mod ui;
 fn main() -> eframe::Result {
     let (history, t, q): (Vec<PathBuf>, usize, usize) = fs::read(settings())
         .ok()
@@ -429,8 +224,8 @@ fn main() -> eframe::Result {
     };
     let opts = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
-            .with_inner_size([740., 560.])
-            .with_min_inner_size([570., 485.])
+            .with_inner_size([810., 610.])
+            .with_min_inner_size([620., 530.])
             .with_icon(icon),
         ..Default::default()
     };
@@ -440,6 +235,7 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             cc.egui_ctx
                 .set_pixels_per_point(cc.egui_ctx.pixels_per_point() * 1.05);
+            ui::fonts(&cc.egui_ctx);
             Ok(Box::new(Vido {
                 url: String::new(),
                 q: q.min(8),
@@ -447,7 +243,7 @@ fn main() -> eframe::Result {
                 history,
                 queue: VecDeque::new(),
                 rx: None,
-                status: "Качество и частота кадров зависят от оригинала".into(),
+                status: String::new(),
                 error: String::new(),
             }))
         }),
