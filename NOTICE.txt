@@ -1,6 +1,5 @@
-Vido 1.1.0 - canek565
+Vido 1.2.0 - canek565
 This application invokes the following independent programs:
 yt-dlp https://github.com/yt-dlp/yt-dlp (see https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE)
 FFmpeg https://ffmpeg.org/ (https://ffmpeg.org/legal.html)
 Node.js https://nodejs.org/ (https://github.com/nodejs/node/blob/v26.13.1/LICENSE)
-

@@ -29,55 +29,101 @@ pub fn fonts(ctx: &Context) {
 fn bold(n: f32) -> FontId {
     FontId::new(n, FontFamily::Name("bold".into()))
 }
-fn scene(p: &Painter, r: Rect, bg: Color32, a: Color32, light: bool) {
-    let c = r.right_top() + vec2(-r.width() * 0.21, 117.);
-    let ink = if light { rgb(0xff955f) } else { rgb(0xffbd9e) };
-    let sky = mix(bg, a, if light { 0.32 } else { 0.48 });
-    for i in (1..=65).rev() {
-        let t = i as f32 / 65.;
-        p.circle_filled(c, 300. * t, mix(bg, sky, (1. - t).powi(2)));
-    }
-    for i in 0..65 {
-        let x = r.right() - ((i * 137) % 420) as f32;
-        let y = r.top() + ((i * 41) % 132) as f32;
-        p.circle_filled(
-            pos2(x, y),
-            if i % 7 == 0 { 1.35 } else { 0.75 },
-            mix(bg, Color32::WHITE, 0.55),
-        );
-    }
-    for i in (0..30).rev() {
-        p.circle_filled(
-            c,
-            33. + i as f32 * 1.6,
-            mix(sky, ink, 0.34 * (1. - i as f32 / 30.)),
-        );
-    }
-    p.circle_filled(c, 33., ink);
+fn gradient(p: &Painter, r: Rect, radius: f32, rot: f32, a: Color32, b: Color32) {
+    let mut m = Mesh::default();
+    let turn = emath::Rot2::from_angle(rot);
+    m.colored_vertex(r.center(), mix(a, b, 0.5));
     for j in 0..4 {
-        let mut mesh = Mesh::default();
-        for i in 0..=180 {
-            let u = i as f32 / 180.;
-            let x = r.left() + r.width() * u;
-            let k = j as f32;
-            let dx = x - c.x;
-            let y = c.y
-                + 12.
-                + k * 16.
-                + (dx / 55. + k * 2.1).sin() * 16.
-                + (dx / 23. + k).cos() * 5.
-                + (dx / 9. + k).sin() * 2.
-                + (dx / 3.).cos();
-            let tint = mix(bg, a, ((u - 0.36) * 3.).clamp(0., 1.) * (0.81 - k * 0.19));
-            mesh.colored_vertex(pos2(x, y), tint);
-            mesh.colored_vertex(pos2(x, r.bottom()), bg);
-            if i > 0 {
-                let n = i * 2;
-                mesh.add_triangle(n - 2, n - 1, n);
-                mesh.add_triangle(n, n - 1, n + 1);
+        let sign = [vec2(1., 1.), vec2(-1., 1.), vec2(-1., -1.), vec2(1., -1.)][j];
+        for i in 0..=12 {
+            let v = sign * (r.size() * 0.5 - Vec2::splat(radius))
+                + Vec2::angled((j as f32 + i as f32 / 12.) * std::f32::consts::FRAC_PI_2) * radius;
+            m.colored_vertex(
+                r.center() + turn * v,
+                mix(a, b, 0.5 + v.x / r.width() * 0.62 + v.y / r.height() * 0.38),
+            );
+        }
+    }
+    for i in 1..=52 {
+        m.add_triangle(0, i, i % 52 + 1);
+    }
+    p.add(Shape::mesh(m));
+}
+fn scene(p: &Painter, r: Rect, bg: Color32, a: Color32, compact: bool, time: f32) {
+    let k = if compact { 0.69 } else { 0.92 };
+    let c = pos2(r.center().x, r.top() + if compact { 103. } else { 136. });
+    let glow = mix(bg, a, 0.41);
+    for i in (1..=64).rev() {
+        let t = i as f32 / 64.;
+        p.circle_filled(c, 330. * t, mix(bg, glow, (1. - t).powi(2)));
+    }
+    for j in 0..42 {
+        let f = j as f32 / 41.;
+        let points = (0..=100)
+            .map(|i| {
+                let u = i as f32 / 100.;
+                let wave = (u * 6.1 + 0.12 * (time * 0.5).sin() + f * 1.28 - 1.3).sin() * 0.39
+                    + (u * 9. - f * 2.1).sin() * 0.26;
+                pos2(
+                    r.left() + r.width() * u,
+                    c.y + k * (100. + wave * 123. + (f - 0.5) * 115.),
+                )
+            })
+            .collect::<Vec<_>>();
+        p.add(Shape::line(
+            points,
+            Stroke::new(0.85_f32, mix(bg, a, 0.10 + 0.23 * (f * 3.14).sin())),
+        ));
+    }
+    let c = c + vec2(0., k * 3. * (time * 1.4).sin());
+    let pale = mix(a, Color32::WHITE, 0.66);
+    for (x, y, z) in [
+        (-81., -27., 7.),
+        (79., 15., 8.),
+        (68., -41., 3.),
+        (-70., 40., 3.),
+    ] {
+        let mid = c + vec2(x, y) * k;
+        let pts = (0..8)
+            .map(|i| {
+                mid + Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4)
+                    * k
+                    * z
+                    * if i % 2 == 0 { 1. } else { 0.29 }
+            })
+            .collect();
+        p.add(Shape::convex_polygon(pts, pale, Stroke::NONE));
+    }
+    let rot = -0.17;
+    let turn = emath::Rot2::from_angle(rot);
+    let face = Rect::from_center_size(c, Vec2::splat(95. * k));
+    let deep = mix(a, Color32::BLACK, 0.38);
+    gradient(p, face.translate(vec2(1., 6.) * k), 28. * k, rot, a, deep);
+    gradient(p, face, 28. * k, rot, pale, a);
+    gradient(
+        p,
+        face.shrink(1.5),
+        27. * k,
+        rot,
+        mix(a, Color32::WHITE, 0.37),
+        mix(a, deep, 0.3),
+    );
+    for (dy, col) in [(3., deep), (0., Color32::WHITE)] {
+        for (x, y, u, v) in [
+            (0., -26., 0., 10.),
+            (-18., -5., 0., 13.),
+            (18., -5., 0., 13.),
+            (-19., 27., 19., 27.),
+        ] {
+            let ends = [
+                c + turn * vec2(x, y + dy) * k,
+                c + turn * vec2(u, v + dy) * k,
+            ];
+            p.line_segment(ends, Stroke::new(9. * k, col));
+            for pt in ends {
+                p.circle_filled(pt, 4.5 * k, col);
             }
         }
-        p.add(Shape::mesh(mesh));
     }
 }
 fn arrow(p: &Painter, c: Pos2, color: Color32) {
@@ -111,7 +157,7 @@ impl eframe::App for Vido {
         let [bg, panel, field, fg, sub, line] = if light {
             [0xeef3fd, 0xffffff, 0xf3f6fd, 0x162443, 0x536480, 0xd6deed]
         } else {
-            [0x0e0f19, 0x1b1c2b, 0x11121e, 0xf7f6ff, 0xabaec6, 0x35374e]
+            [0x0b0a14, 0x1b1929, 0x0e0d19, 0xf7f6ff, 0xabaec6, 0x35374e]
         }
         .map(rgb);
         let hi = mix(a, Color32::WHITE, if light { 0. } else { 0.47 });
@@ -138,34 +184,46 @@ impl eframe::App for Vido {
         }
         ctx.set_visuals(v);
         CentralPanel::default().frame(Frame::new().fill(bg)).show(ctx,|ui|{
- let screen=ui.max_rect();let width=(screen.width()-64.).min(850.);
+ let screen=ui.max_rect();let width=(screen.width()-64.).min(738.);
  let left=screen.center().x-width/2.;
  let p=ui.painter().clone();
- scene(&p,Rect::from_min_size(screen.min,vec2(screen.width(),245.)),bg,a,light);
- let top=screen.top()+39.;
- let logo=pos2(left+18.,top);
- p.rect_filled(Rect::from_center_size(logo,vec2(36.,36.)),11,a);arrow(&p,logo,Color32::WHITE);
- p.text(logo+vec2(29.,-2.),Align2::LEFT_CENTER,"Vido",bold(27.),fg);
- self.updates.draw(ui,Rect::from_min_size(pos2(left+124.,top-14.),vec2(137.,28.)),sub,self.rx.is_none()&&self.queue.is_empty()&&self.url.is_empty());let end=left+width;
- let folder_rect=Rect::from_center_size(pos2(end-77.,top),vec2(154.,36.));
- let resp=ui.interact(folder_rect,Id::new("folder"),Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
- p.rect_filled(folder_rect,11,if resp.hovered(){mix(panel,a,0.25)}else{panel});
- p.rect_stroke(folder_rect,11,Stroke::new(1.0f32,line),StrokeKind::Inside);
- let f=folder_rect.left_center()+vec2(23.,0.);
- p.rect_stroke(Rect::from_center_size(f,vec2(17.,12.)),2,Stroke::new(1.6_f32,hi),StrokeKind::Middle);
- p.line_segment([f+vec2(-7.,-8.),f+vec2(-1.,-8.)],Stroke::new(2.0f32,hi));
- p.text(f+vec2(17.,-1.),Align2::LEFT_CENTER,"Папка загрузок",FontId::proportional(14.),fg);
- if resp.clicked(){let _=fs::create_dir_all(folder());let _=Command::new("explorer.exe").arg(folder()).spawn();}
- for (i,&color) in colors.iter().enumerate(){
- let c=pos2(end-265.+i as f32*27.,top);
- let b=ui.interact(Rect::from_center_size(c,vec2(26.,28.)),Id::new(("theme",i)),Sense::click()).on_hover_cursor(CursorIcon::PointingHand).on_hover_text(["Сирень","Мята","Роза","Светлая"][i]);
- p.circle_filled(c,8.,color);
- if i==self.theme||b.hovered(){p.circle_stroke(c,11.,Stroke::new(1.5_f32,fg));}
- if b.clicked(){self.theme=i;self.persist();ctx.request_repaint();}
+ let compact=screen.height()<640.;
+ let shift=((screen.height()-670.)*0.28).clamp(0.,105.);
+ let time=ctx.input(|i|i.time) as f32;
+ scene(&p,screen.translate(vec2(0.,shift)),bg,a,compact,time);
+ if ctx.input(|i|i.focused){ctx.request_repaint_after(std::time::Duration::from_millis(48));}
+ let top=screen.top()+35.;
+ let logo=pos2(screen.left()+29.,top-14.);
+ for (points,color) in [(vec![(0.,0.),(11.,0.),(19.,17.),(27.,0.),(37.,0.),(24.,28.),(14.,28.)],mix(a,fg,0.13)),(vec![(14.,0.),(24.,0.),(19.,10.)],hi)]{
+ let verts:Vec<_>=points.into_iter().map(|(x,y)|logo+vec2(x,y)).collect();
+ if verts.len()==3{p.add(Shape::convex_polygon(verts,color,Stroke::NONE));}else{
+ for indices in [[0,1,2,6],[2,3,4,5],[2,5,6,2]]{p.add(Shape::convex_polygon(indices.iter().map(|i|verts[*i]).collect(),color,Stroke::NONE));}
+ }}
+ p.text(logo+vec2(44.,12.),Align2::LEFT_CENTER,"Vido",bold(26.),fg);
+ self.updates.draw(ui,Rect::from_min_size(pos2(logo.x+110.,top-14.),vec2(128.,28.)),sub,self.rx.is_none()&&self.queue.is_empty()&&self.url.is_empty());
+ let end=left+width;
+ for (i,label) in ["История","Темы"].iter().enumerate(){
+ let b=Rect::from_center_size(pos2(screen.right()-87.-i as f32*124.,top),vec2(114.,38.));
+ let res=ui.interact(b,Id::new(("top",i)),Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+ p.rect_filled(b,13,if res.hovered(){mix(panel,a,0.18)}else{panel});
+ p.rect_stroke(b,13,Stroke::new(1.0f32,line),StrokeKind::Inside);
+ let mid=b.left_center()+vec2(25.,0.);
+ if i==0{p.circle_stroke(mid,8.,Stroke::new(1.6_f32,hi));p.add(Shape::line(vec![mid-vec2(0.,5.),mid,mid+vec2(4.,2.)],Stroke::new(1.6_f32,hi)));}
+ else{p.circle_filled(mid,9.,hi);p.circle_filled(mid+vec2(3.,-2.),6.5,panel);}
+ p.text(b.center()+vec2(11.,-1.),Align2::CENTER_CENTER,label,FontId::proportional(15.),fg);
+ if res.clicked(){if i==0{self.show_themes=false;self.show_history=true}else{self.show_history=false;self.show_themes=true}}
  }
- p.text(pos2(left,top+66.),Align2::LEFT_CENTER,"Скачать по ссылке",bold(if width<590.{29.}else{35.}),fg);
- p.text(pos2(left,top+104.),Align2::LEFT_CENTER,"YouTube, TikTok, Instagram, Reddit и другие",FontId::proportional(15.),sub);
- ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_max(pos2(left,top+140.),pos2(end,screen.bottom()-16.))),|ui|{
+ let y=screen.top()+shift+if compact{177.}else{232.};
+ let size=(width*0.071).clamp(30.,47.);
+ let mut job=text::LayoutJob::default();
+ for (s,col) in [("Скачать ",fg),("видео",hi),(" по ссылке",fg)]{
+ job.append(s,0.,TextFormat{font_id:bold(size),color:col,extra_letter_spacing:-1.25,..Default::default()});
+ }
+ let title=p.layout_job(job);
+ p.galley(pos2(screen.center().x-title.size().x/2.,y-title.size().y/2.),title,fg);
+ p.text(pos2(screen.center().x,y+if compact{38.}else{47.}),Align2::CENTER_CENTER,"Вставьте ссылку, выберите качество и скачайте видео",FontId::proportional(if compact{15.}else{17.}),sub);
+ let form_y=y+if compact{65.}else{84.};
+ ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_max(pos2(left,form_y),pos2(end,screen.bottom()-8.))),|ui|{
  ui.spacing_mut().item_spacing=vec2(12.,12.);
  ui.style_mut().override_font_id=Some(FontId::proportional(15.));
  Frame::new().fill(panel).corner_radius(20).stroke(Stroke::new(1.0f32,line)).inner_margin(18).show(ui,|ui|{
@@ -173,7 +231,7 @@ impl eframe::App for Vido {
  let mut enter=false;
  Frame::new().fill(field).corner_radius(12).stroke(Stroke::new(1.0f32,line)).inner_margin(7).show(ui,|ui|{
  ui.horizontal(|ui|{
- ui.add_space(6.);
+ let (link,_)=ui.allocate_exact_size(vec2(23.,38.),Sense::hover());let d=vec2(3.5,-3.5);for pt in [link.center()-d,link.center()+d]{p.circle_stroke(pt,5.8,Stroke::new(1.55_f32,sub));}p.line_segment([link.center()-d,link.center()+d],Stroke::new(1.7_f32,sub));
  let res=ui.add_sized([ui.available_width()-120.,38.],TextEdit::singleline(&mut self.url).frame(false).vertical_align(Align::Center).hint_text(RichText::new("Вставьте ссылку на видео").color(sub)).font(FontId::proportional(16.)));
  enter=res.lost_focus()&&ui.input(|i|i.key_pressed(Key::Enter));
  if ui.add_sized([108.,38.],Button::new(RichText::new("Вставить").color(hi).font(bold(14.))).fill(mix(panel,a,0.16)).stroke(Stroke::NONE)).clicked(){
@@ -192,7 +250,7 @@ impl eframe::App for Vido {
  let (r,b)=ui.allocate_exact_size(vec2(ui.available_width(),48.),Sense::click());
  let b=b.on_hover_cursor(CursorIcon::PointingHand);
  let t=ctx.animate_bool(b.id,b.hovered());
- p.rect_filled(r,12,mix(a,Color32::WHITE,t*0.14));
+ gradient(&p,r,13.,0.,mix(a,Color32::WHITE,0.17+t*0.11),mix(a,Color32::BLACK,0.13-t*0.12));
  let title=p.layout_no_wrap(label.into(),bold(17.),Color32::WHITE);
  arrow(&p,r.center()-vec2(title.size().x/2.+6.,0.),Color32::WHITE);
  p.galley(r.center()-title.size()/2.+vec2(14.,-1.),title,Color32::WHITE);
@@ -208,26 +266,51 @@ impl eframe::App for Vido {
  if let Some(percent)=self.status.split_once('%').and_then(|(n,_)|n.trim().parse::<f32>().ok()){ui.add(ProgressBar::new(percent/100.).fill(a).desired_height(5.));}
  }
  });
- ui.add_space(9.);
+  ui.add_space(if compact{0.}else{9.});
+ ui.vertical_centered(|ui|{
+ ui.label(RichText::new("До 8K     •     Без регистрации     •     Видео и MP3").color(hi).font(bold(14.)));
+ ui.label(RichText::new("YouTube  ·  TikTok  ·  Instagram  ·  Reddit  ·  и другие").color(sub).size(14.));
+ if ui.add(Button::new(RichText::new("Открыть папку загрузок").color(hi).size(14.)).frame(false)).clicked(){let _=fs::create_dir_all(folder());let _=Command::new("explorer.exe").arg(folder()).spawn();}
+ });
+ });
+ let mut changed=false;
+ Window::new("Темы оформления").open(&mut self.show_themes).anchor(Align2::CENTER_CENTER,Vec2::ZERO).resizable(false).collapsible(false).show(ctx,|ui|{
+ ui.spacing_mut().item_spacing=vec2(12.,12.);
+ ui.add_space(4.);
+ for (i,&color) in colors.iter().enumerate(){
+ let (r,b)=ui.allocate_exact_size(vec2(260.,44.),Sense::click());
+ let b=b.on_hover_cursor(CursorIcon::PointingHand);
+ ui.painter().rect_filled(r,10,mix(panel,color,if i==self.theme{0.24}else if b.hovered(){0.14}else{0.04}));
+ ui.painter().circle_filled(r.left_center()+vec2(24.,0.),10.,color);
+ ui.painter().text(r.left_center()+vec2(46.,0.),Align2::LEFT_CENTER,["Сирень","Мята","Роза","Светлая"][i],bold(15.),fg);
+ if i==self.theme {ui.painter().circle_stroke(r.left_center()+vec2(24.,0.),13.,Stroke::new(1.4_f32,fg));}
+ if b.clicked(){self.theme=i;changed=true;}
+ }
+ });
+ if changed{self.persist();}
+ let mut hist=self.show_history;
+ Window::new("История загрузок").open(&mut hist).anchor(Align2::CENTER_CENTER,Vec2::ZERO).resizable(false).collapsible(false).show(ctx,|ui|{
+ ui.set_width(width-40.);
+ ui.spacing_mut().item_spacing=vec2(10.,10.);
  ui.horizontal(|ui|{
- ui.label(RichText::new("История загрузок").font(bold(20.)));
+
  if !self.history.is_empty(){
- ui.label(RichText::new(self.history.len().to_string()).color(hi));
+ ui.label(RichText::new(format!("Файлов: {}",self.history.len())).color(hi));
  ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.add(Button::new(RichText::new("Очистить список").color(sub)).frame(false)).clicked(){self.history.clear();self.persist();}});
  }
  });
  if self.history.is_empty(){
- let (r,_)=ui.allocate_exact_size(vec2(width,ui.available_height().min(162.).max(62.)),Sense::hover());
- let c=r.center();if r.height()>100.{
+ let (r,_)=ui.allocate_exact_size(vec2(width-40.,145.),Sense::hover());
+ let p=ui.painter();let c=r.center();if r.height()>100.{
  p.circle_filled(c-vec2(0.,22.),25.,mix(bg,a,0.15));
  p.circle_stroke(c-vec2(0.,22.),11.,Stroke::new(1.7_f32,hi));
  p.add(Shape::line(vec![c+vec2(0.,-29.),c+vec2(0.,-22.),c+vec2(5.,-19.)],Stroke::new(1.7_f32,hi)));
  }
  p.text(c+vec2(0.,if r.height()>100.{24.}else{0.}),Align2::CENTER_CENTER,"Здесь появятся скачанные файлы",FontId::proportional(15.),sub);
  }
- ScrollArea::vertical().show(ui,|ui|{for path in &self.history{
+ ScrollArea::vertical().max_height(screen.height()*0.56).show(ui,|ui|{for path in &self.history{
  Frame::new().fill(panel).corner_radius(13).inner_margin(12).show(ui,|ui|{ui.horizontal(|ui|{
- let ext=path.extension().unwrap_or_default().to_string_lossy().to_uppercase();
+ let p=ui.painter().clone();let ext=path.extension().unwrap_or_default().to_string_lossy().to_uppercase();
  let (r,_)=ui.allocate_exact_size(vec2(52.,34.),Sense::hover());
  p.rect_filled(r,8,mix(panel,a,0.16));p.text(r.center(),Align2::CENTER_CENTER,ext,bold(12.),hi);
  let name=path.file_stem().unwrap_or_default().to_string_lossy();
@@ -236,6 +319,6 @@ impl eframe::App for Vido {
  });});
  }});
  });
- });
+ self.show_history=hist;  });
     }
 }

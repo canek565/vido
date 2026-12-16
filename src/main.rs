@@ -151,6 +151,8 @@ fn download(url: String, q: usize, tx: &Sender<Event>) -> Result<PathBuf, String
     })
 }
 struct Vido {
+    show_history: bool,
+    show_themes: bool,
     updates: update::Updates,
     url: String,
     q: usize,
@@ -226,8 +228,8 @@ fn main() -> eframe::Result {
     };
     let opts = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
-            .with_inner_size([810., 610.])
-            .with_min_inner_size([620., 530.])
+            .with_inner_size([910., 690.])
+            .with_min_inner_size([620., 590.])
             .with_icon(icon),
         ..Default::default()
     };
@@ -239,6 +241,8 @@ fn main() -> eframe::Result {
                 .set_pixels_per_point(cc.egui_ctx.pixels_per_point() * 1.05);
             ui::fonts(&cc.egui_ctx);
             Ok(Box::new(Vido {
+                show_history: false,
+                show_themes: false,
                 updates: Default::default(),
                 url: String::new(),
                 q: q.min(8),
