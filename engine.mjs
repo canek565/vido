@@ -36,6 +36,7 @@ export async function download(j,url,q){
   await run(j,'ffmpeg',['-v','error','-i',j.file,'-map','0:a:0','-t','1','-f','null','-']).catch(()=>{j.silent=true})
   j.ready=true
  }catch(e){
+  j.reason=/bot/i.test(e.message)?'verification':/403|Forbidden/i.test(e.message)?'forbidden':/429/.test(e.message)?'rate_limit':/login|sign in|cookies/i.test(e.message)?'login':/format is not available/i.test(e.message)?'format':'other'
   j.error=/confirm you.re not a bot|confirm you’re not a bot/i.test(e.message)?'YouTube требует подтверждение от сервера. Этот ролик сейчас недоступен.':/bot|sign in|log in|login required|cookies|403|429/i.test(e.message)?'Платформа ограничила доступ к ролику с сервера или требует входа.':/timed out|timeout/i.test(e.message)?'Сервер не дождался ответа платформы.':/not available in your country/i.test(e.message)?'Видео недоступно в регионе сервера.':/Unsupported URL/.test(e.message)?'Сайт не поддерживается. Попробуйте прямую ссылку на видео.':/format is not available/.test(e.message)?'Такого качества нет. Выберите лучшее доступное.':'Не удалось получить видео. Проверьте ссылку, подключение и доступ к ролику.'
  }
 }
