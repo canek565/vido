@@ -98,6 +98,11 @@ fn arrow(p: &Painter, c: Pos2, color: Color32) {
     ));
 }
 impl eframe::App for Vido {
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if self.rx.is_none() && self.queue.is_empty() {
+            self.updates.install();
+        }
+    }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.tick(ctx);
         let colors = [0x8150f6, 0x008579, 0xcd3976, 0x3565dc].map(rgb);
@@ -141,7 +146,7 @@ impl eframe::App for Vido {
  let logo=pos2(left+18.,top);
  p.rect_filled(Rect::from_center_size(logo,vec2(36.,36.)),11,a);arrow(&p,logo,Color32::WHITE);
  p.text(logo+vec2(29.,-2.),Align2::LEFT_CENTER,"Vido",bold(27.),fg);
- let end=left+width;
+ self.updates.draw(ui,Rect::from_min_size(pos2(left+124.,top-14.),vec2(137.,28.)),sub,self.rx.is_none()&&self.queue.is_empty()&&self.url.is_empty());let end=left+width;
  let folder_rect=Rect::from_center_size(pos2(end-77.,top),vec2(154.,36.));
  let resp=ui.interact(folder_rect,Id::new("folder"),Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
  p.rect_filled(folder_rect,11,if resp.hovered(){mix(panel,a,0.25)}else{panel});

@@ -151,6 +151,7 @@ fn download(url: String, q: usize, tx: &Sender<Event>) -> Result<PathBuf, String
     })
 }
 struct Vido {
+    updates: update::Updates,
     url: String,
     q: usize,
     theme: usize,
@@ -212,6 +213,7 @@ impl Vido {
 }
 
 mod ui;
+mod update;
 fn main() -> eframe::Result {
     let (history, t, q): (Vec<PathBuf>, usize, usize) = fs::read(settings())
         .ok()
@@ -237,6 +239,7 @@ fn main() -> eframe::Result {
                 .set_pixels_per_point(cc.egui_ctx.pixels_per_point() * 1.05);
             ui::fonts(&cc.egui_ctx);
             Ok(Box::new(Vido {
+                updates: Default::default(),
                 url: String::new(),
                 q: q.min(8),
                 theme: t.min(3),

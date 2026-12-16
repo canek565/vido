@@ -1,14 +1,19 @@
 ﻿[Setup]
 AppId=canek565.Vido
 AppName=Vido
-AppVersion=1.0.0
+AppVersion={#GetEnv('VIDO_VERSION')}
 AppPublisher=canek565
 DefaultDirName={localappdata}\Programs\Vido
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 DisableProgramGroupPage=yes
 OutputDir=..\dist
+#ifdef UpdateFrom
+OutputBaseFilename=Vido-Update-from-{#UpdateFrom}
+DisableStartupPrompt=yes
+#else
 OutputBaseFilename=Vido-Setup
+#endif
 SetupIconFile=target\vido.ico
 UninstallDisplayIcon={app}\Vido.exe
 WizardStyle=modern
@@ -19,6 +24,9 @@ SolidCompression=yes
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Files]
+#ifdef UpdateFrom
+#include "target\patch.iss"
+#else
 Source: "target\release\vido.exe"; DestDir: "{app}"; DestName: "Vido.exe"; Flags: ignoreversion
 Source: "..\bin\yt-dlp.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\bin\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -29,5 +37,14 @@ Source: "NOTICE.txt"; DestDir: "{app}"
 Name: "{userdesktop}\Vido"; Filename: "{app}\Vido.exe"
 Name: "{userprograms}\Vido"; Filename: "{app}\Vido.exe"
 
+#endif
 [Run]
+Filename: "{app}\Vido.exe"; Flags: nowait; Check: ReopenVido
 Filename: "{app}\Vido.exe"; Description: "Запустить Vido"; Flags: postinstall nowait skipifsilent
+
+
+[Code]
+function ReopenVido(): Boolean;
+begin
+  Result := ExpandConstant('{param:VIDOREOPEN|0}') = '1';
+end;
