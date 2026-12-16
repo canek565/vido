@@ -209,48 +209,30 @@ function youtubeId(raw){
  return id&&/^[a-zA-Z0-9_-]{11}$/.test(id)?id:''
  }catch{return ''}
 }
-const recentFiles=new Map()
-function startFile(href){
- const link=document.createElement('a')
- link.href=href
- link.referrerPolicy='no-referrer'
- link.download=''
- document.body.append(link)
- link.click()
- link.remove()
-}
 async function autoHD(id,url,q){
- msg.textContent=q==='1080'?'Готовим 1080p со звуком…':'4K недоступно. Готовим 1080p…'
+ msg.textContent=q==='1080'?'Получаем видео и звук…':'4K недоступно. Готовим Full HD…'
+ const r=await fetch('/api/youtube',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({id})})
+ if(!r.ok){msg.textContent=r.status===429?'Поставщик видео временно ограничил запросы. Попробуйте позже.':'Сервис не смог получить обе дорожки. Попробуйте позже.';return}
+ const title=decodeURIComponent(r.headers.get('X-Title')||id)
+ const label=r.headers.get('X-Height')+'p'
+ const reader=r.body.getReader(),chunks=[]
+ let size=0,last=0
  try{
-  let data=recentFiles.get(id)
-  if(!data||data.until<Date.now()){
-   const r=await fetch('/api/youtube',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({id})})
-   if(!r.ok)throw Error()
-   data=await r.json()
-   const u=new URL(data.url)
-   if(u.protocol!=='https:'||!(u.hostname==='savedock.pro'||u.hostname.endsWith('.savedock.pro')))throw Error()
-   recentFiles.set(id,{...data,until:Date.now()+300000})
+  while(true){
+   const {done,value}=await reader.read()
+   if(done)break
+   chunks.push(value);size+=value.length
+   if(Date.now()-last>400){last=Date.now();msg.textContent=label+' со звуком · '+(size/1000000).toFixed(1)+' МБ'}
   }
-  startFile(data.url)
-  msg.textContent='Скачивание запрошено · '+(data.quality||'MP4')+(data.size?' · '+Math.round(data.size/1000000)+' МБ':'')
-  save([{url,q:'1080',label:data.quality||'1080p',date:Date.now(),title:data.title||'YouTube'},...records().filter(r=>r.url!==url)])
- }catch{showPlayerDownload(id,url,q)}
-}
-function showPlayerDownload(id,url,q){
- msg.replaceChildren()
- el(msg,'div','Автозагрузка недоступна. Резервный вариант через SaveNow')
- const frame=document.createElement('iframe')
- frame.title='SaveNow — скачать MP4 1080p'
- frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads')
- frame.referrerPolicy='no-referrer'
- frame.style.cssText='display:block;border:0;width:min(100%,320px);height:86px;margin:10px auto;border-radius:12px'
- const link=new URL('https://p.savenow.to/api/button/')
- link.searchParams.set('url','https://www.youtube.com/watch?v='+id)
- link.searchParams.set('f','1080')
- frame.src=link.href
- msg.append(frame)
- el(msg,'small','Нажмите Download MP4, дождитесь обработки и нажмите Download Now! Для сохранения не нужны программы или расширения.')
- save([{url,q:'1080',label:'1080p · запрос',date:Date.now(),title:'YouTube · '+id},...records().filter(r=>r.url!==url)])
+  if(size<4096)throw Error()
+ }catch{msg.textContent='Передача прервалась. Неполный файл не сохранён.';return}
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(chunks,{type:'video/mp4'}))
+ a.download=title.replace(/[\\/:*?"<>|]/g,'_')+'.mp4'
+ document.body.append(a);a.click();a.remove()
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ msg.textContent='Передано браузеру · '+label+' · '+(size/1000000).toFixed(1)+' МБ'
+ save([{url,q:'1080',label,date:Date.now(),title},...records().filter(r=>r.url!==url)])
 }
 function refreshDirect(){
  if(msg.querySelector('iframe'))msg.replaceChildren()
@@ -261,7 +243,7 @@ function refreshDirect(){
  const notice=$('#notice')
  notice.hidden=local||!yt||!['best','2160','1080'].includes(q)
  notice.style.display=notice.hidden?'none':'block'
- notice.textContent=(q==='1080'?'Для 1080p':'Если 4K недоступно, для 1080p')+' ссылка передаётся SaveDock, при отказе — SaveNow. Частота кадров зависит от ролика.'
+ notice.textContent=(q==='1080'?'Для 1080p':'Если 4K недоступно, для 1080p')+' ссылка передаётся Prexzy. Частота кадров зависит от ролика.'
 }
 $('#qualitySelect').onchange=()=>{chosen=true;refreshDirect()}
 input.addEventListener('input',refreshDirect)
