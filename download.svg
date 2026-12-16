@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="356" height="70" viewBox="0 0 356 70">
+<defs><linearGradient id="a"><stop stop-color="#6435d9"/><stop offset="1" stop-color="#8251ef"/></linearGradient></defs>
+<rect x="1" y="1" width="354" height="68" rx="16" fill="url(#a)"/>
+<g fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40 21v20m-8-8 8 8 8-8M27 42v7h26v-7"/></g>
+<g font-family="Segoe UI,Arial,sans-serif" fill="white"><text x="72" y="32" font-size="19" font-weight="700">Скачать для Windows</text><text x="73" y="52" font-size="14">x64  ·  Vido-Setup.exe</text></g>
+</svg>
