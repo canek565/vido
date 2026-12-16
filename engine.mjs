@@ -24,7 +24,7 @@ export async function download(j,url,q){
   const cap=q==='best'?'':q==='low'?'[height<=240]':'[height<='+q+']'
 
   const format=(q==='low'?'bv[height<=144][vcodec^=avc]+ba[ext=m4a]/':'')+'bv*'+cap+'+ba/b'+cap+(q==='low'?'/wv*+wa/w':cap?'/b[height<=?'+q+']':'')
-  await run(j,'yt-dlp',['--ignore-config','--no-cache-dir','--no-live-from-start','--playlist-items','1','--max-filesize','850M','--use-extractors','youtube,tiktok,tiktokvm,instagram,reddit,twitter,facebook,facebookreel,facebookredirecturl,vimeo,twitchclips,twitchvod,vk,dailymotion,pinterest,bluesky,bilibili,streamable,coub,rutube,9gag','--no-playlist','--no-simulate','--newline','--encoding','utf-8','--js-runtimes','node','--ffmpeg-location','bin','--print','before_dl:TITLE:%(title)s','--progress','-f',format,'-o',dir+'/source.%(ext)s','--',url])
+  await run(j,'yt-dlp',['--ignore-config','--no-cache-dir',...(process.env.RENDER==='true'?['--check-formats','--retries','0','--fragment-retries','0','--socket-timeout','10']:[]),'--no-live-from-start','--playlist-items','1','--max-filesize','850M','--use-extractors','youtube,tiktok,tiktokvm,instagram,reddit,twitter,facebook,facebookreel,facebookredirecturl,vimeo,twitchclips,twitchvod,vk,dailymotion,pinterest,bluesky,bilibili,streamable,coub,rutube,9gag','--no-playlist','--no-simulate','--newline','--encoding','utf-8','--js-runtimes','node','--ffmpeg-location','bin','--print','before_dl:TITLE:%(title)s','--progress','-f',format,'-o',dir+'/source.%(ext)s','--',url])
   const src=fs.readdirSync(dir).find(f=>/^source\.\w+$/.test(f))
   if(!src)throw Error()
   j.file=dir+'/'+src
