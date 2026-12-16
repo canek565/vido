@@ -30,9 +30,30 @@ dialog{background:#1b1929;border:1px solid #ffffff22;border-radius:22px;width:mi
 #theme,#sites,.chip,article button,#clear{border:1px solid #ffffff21;background:#ffffff09;border-radius:13px;padding:10px 14px;font-size:14px;color:#ddd7f3}
 #theme{margin-left:auto;margin-right:10px;font-size:18px}#theme b{font:14px Arial}
 #sites{margin:25px auto 0;border-radius:32px;font-size:13px;line-height:1.5}strong{color:#c0a4ff}
-body{--shift:0deg;filter:hue-rotate(var(--shift));transition:filter .4s}
-body[data-theme="ocean"]{--shift:-65deg}body[data-theme="mint"]{--shift:-115deg}body[data-theme="rose"]{--shift:60deg}
-body[data-theme="day"]{filter:invert(1) hue-rotate(180deg)}
+
+body{background:var(--base);color:var(--ink);transition:background-color .35s,color .3s;--ink:#fafaff;--panel:color-mix(in srgb,var(--base),white 7%);--edge:color-mix(in srgb,var(--ink) 16%,transparent);--muted:color-mix(in srgb,var(--ink) 72%,var(--base));--accent:color-mix(in srgb,var(--a) 58%,white)}
+body.light{color-scheme:light;--ink:#202231;--panel:#fff;--accent:color-mix(in srgb,var(--a) 74%,black)}
+body:before{background:radial-gradient(ellipse 55% 58% at 50% 42%,color-mix(in srgb,var(--a) 20%,transparent),transparent),radial-gradient(ellipse 45% 65% at 85% 55%,color-mix(in srgb,var(--b) 10%,transparent),transparent)}
+#waves path{stroke:var(--a)}#waves path:nth-child(odd){stroke:var(--b)}
+form,dialog,option{background:var(--panel);color:var(--ink);border-color:var(--edge)}
+form,form:focus-within{box-shadow:0 16px 55px color-mix(in srgb,var(--b) 16%,transparent)}
+.field,label,section input{background:var(--base);border-color:var(--edge)}
+input,select,button:hover,article button,#clear,#history,#sites,#theme,.chip{color:var(--ink);border-color:var(--edge)}
+p,article small,footer,.features,footer button,input::placeholder,.field{color:var(--muted)}
+article,footer{border-color:var(--edge)}
+a,strong,.features svg,label,.paste,#msg:not(:empty){color:var(--accent)}
+.paste,.chip[aria-pressed=true]{background:color-mix(in srgb,var(--a) 15%,var(--panel))}
+.chip[aria-pressed=true],.field:focus-within,label:focus-within{border-color:var(--accent)}
+.chip[aria-pressed=true]:after{content:'✓';margin-left:auto}
+em{background-image:linear-gradient(105deg,var(--accent),color-mix(in srgb,var(--b) 55%,var(--ink)))}
+#download{background:linear-gradient(115deg,var(--a),var(--b));color:white;box-shadow:0 6px 20px color-mix(in srgb,var(--a) 25%,transparent)}
+.logo path:first-child,.hero>circle{fill:var(--a)}.logo path:last-child,.hero>path{fill:var(--accent)}
+#g stop{stop-color:var(--a)}#g stop:first-child{stop-color:color-mix(in srgb,var(--a),white 70%)}#g stop:nth-child(3){stop-color:var(--b)}
+.hero g{filter:drop-shadow(0 10px 20px color-mix(in srgb,var(--a) 42%,transparent))!important}
+.hero rect{stroke:var(--accent)}.hero rect:first-child{fill:var(--b)}.hero g path{filter:drop-shadow(0 3px 2px var(--b))!important}
+section h3{font-size:14px;color:var(--muted);margin:20px 0 10px}
+.grid .chip i{flex:none;width:24px;height:24px;box-shadow:0 0 0 1px #8886}
+@media(max-width:390px){.grid .chip{font-size:12px;gap:5px;padding:9px 5px}}
 dialog{width:min(550px,94%);max-height:80svh}dialog[open],main{animation:rise .45s ease-out}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.chip{justify-content:flex-start;overflow-wrap:anywhere}
 .chip i{width:18px;height:18px;border-radius:50%;background:var(--swatch)}
@@ -82,7 +103,28 @@ $('#help').onclick=()=>{
 }
 
 const sites={"YouTube":"youtube.com m.youtube.com youtu.be shorts.youtube.com","TikTok":"tiktok.com vm.tiktok.com vt.tiktok.com","Instagram":"instagram.com","Reddit":"reddit.com old.reddit.com v.redd.it redd.it","X / Twitter":"x.com twitter.com","Facebook":"facebook.com m.facebook.com fb.watch","Vimeo":"vimeo.com player.vimeo.com","Twitch":"twitch.tv clips.twitch.tv","VK":"vk.com vkvideo.ru","Dailymotion":"dailymotion.com dai.ly","Pinterest":"pinterest.com pin.it","Bluesky":"bsky.app","Bilibili":"bilibili.com b23.tv","Streamable":"streamable.com","Coub":"coub.com","RuTube":"rutube.ru","9GAG":"9gag.com"}
-const themes={night:['Ночь','#946aff'],ocean:['Океан','#54bcff'],mint:['Мята','#4de7bb'],rose:['Роза','#ff74c8'],day:['День','#fff']}
+const themes={
+ night:['Ночь','#090912','#8050e8','#5730c9'],
+ ocean:['Океан','#051526','#007ab8','#2444ac'],
+ mint:['Мята','#051d1b','#008574','#006058'],
+ rose:['Роза','#200c1c','#cf327a','#911a67'],
+ sunset:['Закат','#211021','#d54931','#9c257a'],
+ aurora:['Сияние','#071724','#00816d','#5940ba'],
+ graphite:['Графит','#101113','#646a74','#373942'],
+ lava:['Лава','#1d0808','#cd3325','#901128'],
+ gold:['Янтарь','#1d1508','#aa6300','#8a3e09'],
+ forest:['Лес','#09190f','#39812d','#15573b'],
+ neon:['Неон','#0c0824','#a42bcb','#1652db'],
+ abyss:['Бездна','#000000','#345eed','#26328b'],
+ day:['День','#f6f7ff','#515bd0','#47349f',1],
+ sakura:['Сакура','#fff0f5','#bc3a71','#953765',1],
+ sand:['Песок','#fff5df','#a55a1c','#73401d',1],
+ sky:['Небо','#ebf7ff','#0077b5','#2650a2',1],
+ sage:['Шалфей','#eef6e8','#477735','#286452',1],
+ lilac:['Сирень','#f4eeff','#8545c5','#6132a0',1],
+ peach:['Персик','#fff0e8','#bf4828','#a22d4f',1],
+ ice:['Лёд','#edfcfc','#007e86','#245689',1]
+}
 function read(key,fallback){try{return localStorage.getItem(key)||fallback}catch{return fallback}}
 const records=()=>{try{return JSON.parse(read('vido','[]'))}catch{return []}}
 function save(list){try{localStorage.vido=JSON.stringify(list.slice(0,100))}catch{}}
@@ -92,17 +134,35 @@ function el(parent,tag,text,fn){
 function panel(title){
  section.replaceChildren();el(section,'h2',title);if(!modal.open)modal.showModal()
 }
-document.body.dataset.theme=read('theme','night')
+function applyTheme(key){
+ if(!Object.hasOwn(themes,key))key='night'
+ const [,base,a,b,light]=themes[key]
+ const body=document.body
+ body.dataset.theme=key
+ body.classList.toggle('light',!!light)
+ for(const [name,value] of Object.entries({base,a,b}))body.style.setProperty('--'+name,value)
+}
+applyTheme(read('theme','night'))
 $('#theme').onclick=()=>{
  panel('Оформление')
- const grid=el(section,'div','');grid.className='grid'
- for(const [key,[name,color]] of Object.entries(themes)){
- const b=el(grid,'button',name,()=>{
- document.body.dataset.theme=key;try{localStorage.theme=key}catch{};modal.close()
- })
- b.className='chip';b.setAttribute('aria-pressed',key===document.body.dataset.theme)
- const i=document.createElement('i');i.style.setProperty('--swatch',color);b.prepend(i)
+ for(const light of [false,true]){
+  el(section,'h3',light?'Светлые':'Тёмные')
+  const grid=el(section,'div','');grid.className='grid'
+  for(const [key,[name,base,a,b,isLight]] of Object.entries(themes)){
+   if(!!isLight!==light)continue
+   const button=el(grid,'button',name,()=>{
+    applyTheme(key)
+    try{localStorage.theme=key}catch{}
+    modal.close()
+   })
+   button.className='chip'
+   button.setAttribute('aria-pressed',key===document.body.dataset.theme)
+   const i=document.createElement('i')
+   i.style.setProperty('--swatch','linear-gradient(135deg,'+base+' 38%,'+a+' 39% 69%,'+b+' 70%)')
+   button.prepend(i)
+  }
  }
+ modal.scrollTop=0
 }
 $('#sites').onclick=()=>{
  panel('Платформы')
