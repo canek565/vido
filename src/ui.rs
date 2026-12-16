@@ -192,6 +192,120 @@ impl Vido {
         });
     }
 }
+// Index is persisted in history.json. Append new palettes without reordering.
+const THEMES: [(&str, bool, u32, u32, u32); 16] = [
+    ("Сирень", false, 0x8150f6, 0x0b0a14, 0x1b1929),
+    ("Мята", false, 0x008579, 0x0b0a14, 0x1b1929),
+    ("Роза", false, 0xcd3976, 0x0b0a14, 0x1b1929),
+    ("Светлая", true, 0x3565dc, 0xeef3fd, 0xffffff),
+    ("Океан", false, 0x1674d4, 0x041324, 0x102a45),
+    ("Янтарь", false, 0xb65a0a, 0x1a1009, 0x302015),
+    ("Хвоя", false, 0x218251, 0x071711, 0x132d21),
+    ("Графит", false, 0x586576, 0x08090b, 0x1b1d22),
+    ("Вишня", false, 0xc6294c, 0x1c0811, 0x341622),
+    ("Лаванда", true, 0x7042bd, 0xf2edff, 0xfbf9ff),
+    ("Сакура", true, 0xb32969, 0xffedf4, 0xfff9fc),
+    ("Фисташка", true, 0x42722e, 0xedf6df, 0xfafff4),
+    ("Персик", true, 0xb64a27, 0xffeee3, 0xfffaf6),
+    ("Ледник", true, 0x006e8c, 0xe1f6fa, 0xf7fdff),
+    ("Капучино", true, 0x88532e, 0xf4e8d8, 0xfff9f1),
+    ("Бирюза", true, 0x00766c, 0xe1f8f3, 0xf8fffc),
+];
+pub fn theme_index(i: usize) -> usize {
+    if i < THEMES.len() {
+        i
+    } else {
+        0
+    }
+}
+fn theme_picker(ui: &mut Ui, selected: &mut usize) -> bool {
+    let mut changed = false;
+    ui.spacing_mut().item_spacing = vec2(12., 7.);
+    ui.add_space(4.);
+    ui.horizontal(|ui| {
+        for light in [false, true] {
+            ui.vertical(|ui| {
+                ui.set_width(218.);
+                ui.label(
+                    RichText::new(if light {
+                        "Светлые"
+                    } else {
+                        "Тёмные"
+                    })
+                    .font(bold(15.)),
+                );
+                for (i, &(name, is_light, accent, base, panel)) in THEMES.iter().enumerate() {
+                    if light != is_light {
+                        continue;
+                    }
+                    let (r, b) = ui.allocate_exact_size(vec2(218., 42.), Sense::click());
+                    let b = b.on_hover_cursor(CursorIcon::PointingHand);
+                    let a = rgb(accent);
+                    let fg = if light { rgb(0x182337) } else { Color32::WHITE };
+                    let p = ui.painter();
+                    gradient(
+                        p,
+                        r,
+                        10.,
+                        0.,
+                        rgb(base),
+                        mix(rgb(panel), a, if b.hovered() { 0.25 } else { 0.08 }),
+                    );
+                    let c = r.left_center() + vec2(24., 0.);
+                    gradient(
+                        p,
+                        Rect::from_center_size(c, Vec2::splat(23.)),
+                        7.,
+                        -0.14,
+                        mix(a, Color32::WHITE, 0.35),
+                        a,
+                    );
+                    p.text(c + vec2(22., -1.), Align2::LEFT_CENTER, name, bold(15.), fg);
+                    if *selected == i {
+                        let mark = r.right_center() - vec2(22., 0.);
+                        p.circle_filled(mark, 10., a);
+                        p.add(Shape::line(
+                            vec![
+                                mark + vec2(-5., 0.),
+                                mark + vec2(-1., 4.),
+                                mark + vec2(5., -4.),
+                            ],
+                            Stroke::new(2.0_f32, Color32::WHITE),
+                        ));
+                    }
+                    p.rect_stroke(
+                        r,
+                        10,
+                        Stroke::new(
+                            if *selected == i { 2.0_f32 } else { 1.0_f32 },
+                            if *selected == i || b.hovered() {
+                                a
+                            } else {
+                                mix(rgb(base), fg, 0.18)
+                            },
+                        ),
+                        StrokeKind::Inside,
+                    );
+                    if b.clicked() {
+                        *selected = i;
+                        changed = true;
+                    }
+                }
+            });
+        }
+    });
+    changed
+}
+#[test]
+fn theme_preferences() {
+    assert_eq!(THEMES.iter().filter(|t| t.1).count(), 8);
+    for i in 0..THEMES.len() {
+        let data = serde_json::to_vec(&(Vec::<PathBuf>::new(), i, 4)).unwrap();
+        let (_, saved, _): (Vec<PathBuf>, usize, usize) = serde_json::from_slice(&data).unwrap();
+        assert_eq!(theme_index(saved), i);
+    }
+    assert_eq!(theme_index(usize::MAX), 0);
+}
 impl eframe::App for Vido {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         if self.rx.is_none() && self.queue.is_empty() {
@@ -200,15 +314,23 @@ impl eframe::App for Vido {
     }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.tick(ctx);
-        let colors = [0x8150f6, 0x008579, 0xcd3976, 0x3565dc].map(rgb);
-        let a = colors[self.theme];
-        let light = self.theme == 3;
-        let [bg, panel, field, fg, sub, line] = if light {
-            [0xeef3fd, 0xffffff, 0xf3f6fd, 0x162443, 0x536480, 0xd6deed]
+        let (_, light, accent, base, surface) = THEMES[self.theme];
+        let a = rgb(accent);
+        let bg = rgb(base);
+        let panel = rgb(surface);
+        let [field, fg, sub, line] = if self.theme < 3 {
+            [0x0e0d19, 0xf7f6ff, 0xabaec6, 0x35374e].map(rgb)
+        } else if self.theme == 3 {
+            [0xf3f6fd, 0x162443, 0x536480, 0xd6deed].map(rgb)
         } else {
-            [0x0b0a14, 0x1b1929, 0x0e0d19, 0xf7f6ff, 0xabaec6, 0x35374e]
-        }
-        .map(rgb);
+            let fg = if light { rgb(0x1b2131) } else { rgb(0xfafaff) };
+            [
+                mix(bg, panel, 0.32),
+                fg,
+                mix(bg, fg, 0.73),
+                mix(panel, fg, 0.20),
+            ]
+        };
         let hi = mix(a, Color32::WHITE, if light { 0. } else { 0.47 });
         let mut v = if light {
             Visuals::light()
@@ -218,6 +340,8 @@ impl eframe::App for Vido {
         v.selection.bg_fill = a;
         v.override_text_color = Some(fg);
         v.window_fill = panel;
+        v.panel_fill = panel;
+        v.window_stroke = Stroke::new(1.0_f32, line);
         v.extreme_bg_color = field;
         v.widgets.inactive.bg_fill = field;
         v.widgets.inactive.weak_bg_fill = field;
@@ -325,19 +449,9 @@ impl eframe::App for Vido {
  });
  let mut changed=false;
  Window::new("Темы оформления").open(&mut self.show_themes).anchor(Align2::CENTER_CENTER,Vec2::ZERO).resizable(false).collapsible(false).show(ctx,|ui|{
- ui.spacing_mut().item_spacing=vec2(12.,12.);
- ui.add_space(4.);
- for (i,&color) in colors.iter().enumerate(){
- let (r,b)=ui.allocate_exact_size(vec2(260.,44.),Sense::click());
- let b=b.on_hover_cursor(CursorIcon::PointingHand);
- ui.painter().rect_filled(r,10,mix(panel,color,if i==self.theme{0.24}else if b.hovered(){0.14}else{0.04}));
- ui.painter().circle_filled(r.left_center()+vec2(24.,0.),10.,color);
- ui.painter().text(r.left_center()+vec2(46.,0.),Align2::LEFT_CENTER,["Сирень","Мята","Роза","Светлая"][i],bold(15.),fg);
- if i==self.theme {ui.painter().circle_stroke(r.left_center()+vec2(24.,0.),13.,Stroke::new(1.4_f32,fg));}
- if b.clicked(){self.theme=i;changed=true;}
- }
+ changed=theme_picker(ui,&mut self.theme);
  });
- if changed{self.persist();}
+ if changed{self.persist();ctx.request_repaint();}
  let mut hist=self.show_history;
  Window::new("История загрузок").open(&mut hist).anchor(Align2::CENTER_CENTER,Vec2::ZERO).resizable(false).collapsible(false).show(ctx,|ui|{
  ui.set_width(width-40.);

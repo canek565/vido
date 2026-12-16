@@ -261,7 +261,7 @@ fn main() -> eframe::Result {
                 updates: Default::default(),
                 url: String::new(),
                 q: q.min(8),
-                theme: t.min(3),
+                theme: ui::theme_index(t),
                 history,
                 destination: read_destination(&destination_file()),
                 queue: VecDeque::new(),
