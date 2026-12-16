@@ -15,6 +15,18 @@ export default async function handler(req,res){
   dir=fs.mkdtempSync(path.join(os.tmpdir(),'vido-'))
   const job={dir}
   await download(job,u.href,q)
+  if(!job.ready&&process.env.VERCEL==='1'&&process.env.VIDO_RENDER_URL&&['youtube.com','www.youtube.com','m.youtube.com','youtu.be'].includes(u.hostname)){
+   const remote=new URL('/api/download',process.env.VIDO_RENDER_URL)
+   if(remote.protocol==='https:'&&remote.hostname.endsWith('.onrender.com')){
+    const upstream=await fetch(remote,{method:'POST',redirect:'error',headers:{origin:'https://vido-topaz.vercel.app','content-type':'application/json','x-vido':'1'},body:JSON.stringify({url:u.href,q}),signal:AbortSignal.timeout(240000)}).catch(()=>null)
+    if(upstream?.ok&&upstream.body&&upstream.headers.get('content-type')==='application/octet-stream'){
+     res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'private, no-store','X-Title':upstream.headers.get('x-title')||'Vido','X-Ext':upstream.headers.get('x-ext')||'mp4','X-Silent':upstream.headers.get('x-silent')||'0'})
+     await pipeline(upstream.body,res)
+     return
+    }
+    await upstream?.body?.cancel()
+   }
+  }
   if(!job.ready)return res.status(422).json({error:job.error})
   res.writeHead(200,{'Content-Type':'application/octet-stream','Cache-Control':'private, no-store','X-Title':encodeURIComponent((job.title||u.hostname).slice(0,150).toWellFormed()),'X-Ext':path.extname(job.file).slice(1),'X-Silent':job.silent?'1':'0'})
   await pipeline(fs.createReadStream(job.file),res)

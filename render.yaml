@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: vido-youtube
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: node render.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.22.0"

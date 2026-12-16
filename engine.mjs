@@ -30,7 +30,7 @@ export async function download(j,url,q){
   j.file=dir+'/'+src
   if(q==='low'){
    j.status='Сжимаем видео до 144p…'
-   await run(j,'ffmpeg',['-loglevel','error','-i',j.file,'-vf','scale=-2:min(144\\,ih)','-c:v','libx264','-preset','veryfast','-crf','36','-pix_fmt','yuv420p','-c:a','aac','-b:a','32k',dir+'/small.mp4'])
+   await run(j,'ffmpeg',['-loglevel','error','-i',j.file,'-vf','scale=-2:min(144\\,ih)','-c:v','libx264','-preset','veryfast','-threads','2','-crf','36','-pix_fmt','yuv420p','-c:a','aac','-b:a','32k',dir+'/small.mp4'])
    j.file=dir+'/small.mp4'
   }
   await run(j,'ffmpeg',['-v','error','-i',j.file,'-map','0:a:0','-t','1','-f','null','-']).catch(()=>{j.silent=true})
