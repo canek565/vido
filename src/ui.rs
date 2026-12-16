@@ -143,6 +143,55 @@ fn arrow(p: &Painter, c: Pos2, color: Color32) {
         s,
     ));
 }
+impl Vido {
+    fn destination_row(&mut self, ui: &mut Ui, hi: Color32, sub: Color32) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.;
+            ui.label(RichText::new("Папка").color(sub).size(14.));
+            let label = self.destination.to_string_lossy();
+            let open = ui
+                .add_sized(
+                    [ui.available_width() - 245., 32.],
+                    Label::new(RichText::new(label.as_ref()).color(hi).size(14.))
+                        .truncate()
+                        .sense(Sense::click()),
+                )
+                .on_hover_cursor(CursorIcon::PointingHand)
+                .on_hover_text(label.as_ref());
+            let choose = ui.add_sized(
+                [135., 32.],
+                Button::new(RichText::new("Выбрать папку").font(bold(14.)).color(hi)),
+            );
+            let browse = ui.add_sized([86., 32.], Button::new(RichText::new("Открыть").size(14.)));
+            if open.clicked() || browse.clicked() {
+                if let Err(e) = fs::create_dir_all(&self.destination)
+                    .and_then(|_| Command::new("explorer.exe").arg(&self.destination).spawn())
+                {
+                    self.error = format!("Не удалось открыть папку. {e}");
+                }
+            }
+            if choose.clicked() {
+                let start = if self.destination.is_dir() {
+                    self.destination.clone()
+                } else {
+                    dirs::download_dir().unwrap_or_else(default_folder)
+                };
+                if let Some(dir) = rfd::FileDialog::new()
+                    .set_directory(start)
+                    .set_title("Куда сохранять видео и музыку?")
+                    .pick_folder()
+                {
+                    if let Err(e) = save_destination(&destination_file(), &dir) {
+                        self.error = format!("Не удалось запомнить папку. {e}");
+                    } else {
+                        self.destination = dir;
+                        self.error.clear();
+                    }
+                }
+            }
+        });
+    }
+}
 impl eframe::App for Vido {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         if self.rx.is_none() && self.queue.is_empty() {
@@ -256,10 +305,11 @@ impl eframe::App for Vido {
  p.galley(r.center()-title.size()/2.+vec2(14.,-1.),title,Color32::WHITE);
  if b.clicked()||enter{
  let url=self.url.trim();
- if url.starts_with("https://")||url.starts_with("http://"){self.queue.push_back((url.into(),self.q));self.url.clear();self.error.clear();self.persist();ctx.request_repaint();}
+ if url.starts_with("https://")||url.starts_with("http://"){self.queue.push_back((url.into(),self.q,self.destination.clone()));self.url.clear();self.error.clear();self.persist();ctx.request_repaint();}
  else{self.error="Вставьте ссылку, которая начинается с https:// или http://".into();}
  }
  });
+ self.destination_row(ui,hi,sub);
  if !self.error.is_empty(){ui.add(Label::new(RichText::new(&self.error).color(if light{rgb(0xb1214a)}else{rgb(0xff93aa)})).truncate()).on_hover_text(&self.error);}
  else if !self.status.is_empty(){
  ui.horizontal(|ui|{if self.rx.is_some(){ui.spinner();}ui.label(RichText::new(&self.status).color(sub));if !self.queue.is_empty(){ui.label(format!("В очереди: {}",self.queue.len()));}});
@@ -270,7 +320,7 @@ impl eframe::App for Vido {
  ui.vertical_centered(|ui|{
  ui.label(RichText::new("До 8K     •     Без регистрации     •     Видео и MP3").color(hi).font(bold(14.)));
  ui.label(RichText::new("YouTube  ·  TikTok  ·  Instagram  ·  Reddit  ·  и другие").color(sub).size(14.));
- if ui.add(Button::new(RichText::new("Открыть папку загрузок").color(hi).size(14.)).frame(false)).clicked(){let _=fs::create_dir_all(folder());let _=Command::new("explorer.exe").arg(folder()).spawn();}
+
  });
  });
  let mut changed=false;

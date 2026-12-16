@@ -20,10 +20,24 @@ const QUAL: [&str; 9] = [
     "144p",
     "MP3",
 ];
-fn folder() -> PathBuf {
+fn default_folder() -> PathBuf {
     dirs::download_dir()
         .unwrap_or_else(|| dirs::home_dir().unwrap())
         .join("Vido")
+}
+fn destination_file() -> PathBuf {
+    settings().with_file_name("destination.json")
+}
+fn read_destination(file: &std::path::Path) -> PathBuf {
+    fs::read(file)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<PathBuf>(&b).ok())
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(default_folder)
+}
+fn save_destination(file: &std::path::Path, dir: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(file.parent().unwrap())?;
+    fs::write(file, serde_json::to_vec(dir)?)
 }
 fn settings() -> PathBuf {
     dirs::data_local_dir()
@@ -40,7 +54,7 @@ enum Event {
     Progress(String),
     Done(Result<PathBuf, String>),
 }
-fn download(url: String, q: usize, tx: &Sender<Event>) -> Result<PathBuf, String> {
+fn download(url: String, q: usize, out: PathBuf, tx: &Sender<Event>) -> Result<PathBuf, String> {
     #[cfg(test)]
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/test-bin");
     #[cfg(not(test))]
@@ -49,7 +63,7 @@ fn download(url: String, q: usize, tx: &Sender<Event>) -> Result<PathBuf, String
         .parent()
         .unwrap()
         .to_owned();
-    let out = folder();
+
     fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let mut c = command(dir.join("yt-dlp.exe"));
     c.current_dir(&out)
@@ -123,7 +137,7 @@ fn download(url: String, q: usize, tx: &Sender<Event>) -> Result<PathBuf, String
         .map_while(Result::ok)
     {
         if let Some(p) = l.strip_prefix("FILE:") {
-            file = Some(PathBuf::from(p))
+            file = Some(out.join(p))
         }
         if let Some(p) = l.strip_prefix("PROG:") {
             let _ = tx.send(Event::Progress(p.trim().to_owned()));
@@ -158,7 +172,8 @@ struct Vido {
     q: usize,
     theme: usize,
     history: Vec<PathBuf>,
-    queue: VecDeque<(String, usize)>,
+    destination: PathBuf,
+    queue: VecDeque<(String, usize, PathBuf)>,
     rx: Option<Receiver<Event>>,
     status: String,
     error: String,
@@ -198,12 +213,12 @@ impl Vido {
             }
         }
         if self.rx.is_none() {
-            if let Some((url, q)) = self.queue.pop_front() {
+            if let Some((url, q, out)) = self.queue.pop_front() {
                 let (tx, rx) = mpsc::channel();
                 self.rx = Some(rx);
                 self.status = format!("Получаем видео • {}", QUAL[q]);
                 std::thread::spawn(move || {
-                    let r = download(url, q, &tx);
+                    let r = download(url, q, out, &tx);
                     let _ = tx.send(Event::Done(r));
                 });
             }
@@ -248,6 +263,7 @@ fn main() -> eframe::Result {
                 q: q.min(8),
                 theme: t.min(3),
                 history,
+                destination: read_destination(&destination_file()),
                 queue: VecDeque::new(),
                 rx: None,
                 status: String::new(),
@@ -263,11 +279,36 @@ fn youtube_files() {
     let (tx, _rx) = mpsc::channel();
     let mut ok = 0;
     for id in ["YboUUyuEgIM", "LXb3EKWsInQ", "WhWc3b3KhnY"] {
-        let result = download(format!("https://youtu.be/{id}"), 4, &tx);
+        let result = download(format!("https://youtu.be/{id}"), 4, default_folder(), &tx);
         println!("{id}: {result:?}");
         if result.is_ok() {
             ok += 1;
         }
     }
     assert_eq!(ok, 3);
+}
+
+#[test]
+fn folder_settings() {
+    let dir = std::env::temp_dir().join(format!("vido-test-{}", std::process::id()));
+    let file = dir.join("destination.json");
+    assert_eq!(read_destination(&file), default_folder());
+    let dest = dir.join("Мои видео 2026");
+    save_destination(&file, &dest).unwrap();
+    assert_eq!(read_destination(&file), dest);
+    fs::remove_file(file).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+#[test]
+#[ignore = "Downloads a public video to a custom directory"]
+fn custom_download() {
+    let (tx, _rx) = mpsc::channel();
+    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/Мои видео 2026");
+    let file = download("https://youtu.be/YboUUyuEgIM".into(), 4, out.clone(), &tx).unwrap();
+    assert_eq!(file.parent(), Some(out.as_path()));
+    println!(
+        "Saved {} bytes to {}",
+        file.metadata().unwrap().len(),
+        file.display()
+    );
 }
