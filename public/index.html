@@ -69,6 +69,11 @@ form{transition:box-shadow .3s}form:focus-within{box-shadow:0 0 42px #905bff38}
 @keyframes wave{to{transform:translateY(7%) scaleY(.8);opacity:.6}}
 @media(max-width:480px){#theme b{display:none}#sites{font-size:11px}#history{padding:11px}.chip{padding:10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+#direct{margin:0 auto 22px;color:var(--accent);font-weight:bold;font-size:15px}
+#direct[hidden]{display:none}
+section .direct-action{float:none;display:inline-flex;margin:6px 8px 6px 0}
+section code{display:block;background:var(--base);border-radius:12px;padding:12px;line-height:1.5;user-select:all;font-size:13px}
 </style>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 16v3q0 2 2 2h12q2 0 2-2v-3" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="time" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2m2 7a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="clip" viewBox="0 0 24 24"><path d="M9 5H6q-2 0-2 2v13q0 2 2 2h12q2 0 2-2V7q0-2-2-2h-3M9 3h6v4H9Z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="quality" viewBox="0 0 24 24"><path d="M3 5h18v13H3zM9 21h6M9 9l6 3-6 3z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3 6q0 12 9 16 9-4 9-16ZM8 12l3 3 5-6" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="infinite" viewBox="0 0 24 24"><path d="M12 12C4-2-3 21 7 17c4-1 6-9 10-10 10-4 3 19-5 5Z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
@@ -83,7 +88,7 @@ form{transition:box-shadow .3s}form:focus-within{box-shadow:0 0 42px #905bff38}
 <path fill="#c9a8ff" d="M18 25q1 12 11 13-10 1-11 13-1-12-11-13 10-1 11-13M161 73q2 16 14 17-12 1-14 17-2-16-14-17 12-1 14-17"/><circle cx="154" cy="19" r="4" fill="#9660ff"/><circle cx="27" cy="103" r="3" fill="#965fff"/></svg>
 <h1>Скачать <em>видео</em> по ссылке</h1><p>Вставьте ссылку, выберите качество и скачайте видео</p>
 <form><div class="field"><svg aria-hidden="true"><use href="#link"/></svg><input id="url" aria-label="Ссылка на видео" placeholder="Вставьте ссылку на видео" autocomplete="off" inputmode="url"><button class="paste" type="button" aria-label="Вставить"><svg aria-hidden="true"><use href="#clip"/></svg> Вставить</button></div>
-<div class="row"><label><svg aria-hidden="true"><use href="#quality"/></svg><select id="qualitySelect" aria-label="Качество"><option value="best">Лучшее качество</option><option value="2160">4K · 2160p</option><option value="1440">2K · 1440p</option><option value="1080">Full HD · 1080p</option><option value="720">HD · 720p</option><option value="480">480p</option><option value="360">360p</option><option value="low">Минимум · 144p</option></select><svg aria-hidden="true"><use href="#chev"/></svg></label><button id="download"><svg aria-hidden="true"><use href="#down"/></svg> Скачать видео</button></div><div role="status" id="msg"></div></form>
+<div class="row"><label><svg aria-hidden="true"><use href="#quality"/></svg><select id="qualitySelect" aria-label="Качество"><option value="best">Лучшее качество</option><option value="2160">4K · 2160p</option><option value="1440">2K · 1440p</option><option value="1080">Full HD · 1080p</option><option value="720">HD · 720p</option><option value="480">480p</option><option value="360">360p</option><option value="low">Минимум · 144p</option></select><svg aria-hidden="true"><use href="#chev"/></svg></label><button id="download"><svg aria-hidden="true"><use href="#down"/></svg> Скачать видео</button></div><div role="status" id="msg"></div></form><button hidden id="direct">YouTube · 4K со звуком на устройстве ↗</button>
 <div class="features"><span><svg aria-hidden="true"><use href="#bolt"/></svg> До 4K</span><span><svg aria-hidden="true"><use href="#shield"/></svg> Без регистрации</span><span><svg aria-hidden="true"><use href="#infinite"/></svg> 17 платформ</span></div><button id="sites">YouTube · TikTok · Instagram · Reddit <strong>+13</strong></button></main>
 <footer>Скачивайте только видео, на которые у вас есть права.<button id="help">Как это работает?</button></footer>
 <dialog><button onclick="this.parentNode.close()" aria-label="Закрыть">✕</button><section></section></dialog>
@@ -95,7 +100,7 @@ for(let i=0;i<45;i++){
 $('.paste').onclick=async()=>{
  try{input.value=(await navigator.clipboard.readText()).trim();msg.textContent=''}
  catch{msg.textContent='Вставьте ссылку вручную с помощью Ctrl + V.'}
- input.focus()
+ refreshDirect();input.focus()
 }
 $('#help').onclick=()=>{
  section.innerHTML='<h2>Как скачать видео</h2><p>Скопируйте адрес открытого ролика или прямую ссылку на файл. Вставьте её и нажмите «Скачать видео».</p><p>Выбранное разрешение задаёт верхнюю границу для известных форматов. Если качество неизвестно, оригинал может быть больше. Режим 144p дополнительно сжимает файл.</p><p>Поддерживаются публичные ролики из каталога платформ по HTTPS. Время обработки ограничено 5 минутами. Большие файлы могут не загрузиться. Некоторые требуют входа или блокируют загрузки. Видео с DRM недоступны.</p><p>История хранится в этом браузере. Сохраните файл до закрытия вкладки.</p>'
@@ -194,6 +199,45 @@ $('#history').onclick=()=>{
  el(section,'button','Очистить историю',()=>{if(confirm('Удалить всю историю загрузок?')){save([]);modal.close()}}).id='clear'
 }
 
+function youtubeId(raw){
+ try{
+ const u=new URL(raw)
+ if(!['https:','http:'].includes(u.protocol))return ''
+ const h=u.hostname.replace(/^(www|m|music)[.]/,'')
+ const parts=u.pathname.split('/')
+ const id=h==='youtu.be'?parts[1]:h!=='youtube.com'?'':u.pathname==='/watch'?u.searchParams.get('v'):['embed','shorts','live'].includes(parts[1])?parts[2]:''
+ return id&&/^[a-zA-Z0-9_-]{11}$/.test(id)?id:''
+ }catch{return ''}
+}
+function refreshDirect(){$('#direct').hidden=!youtubeId(input.value.trim())}
+input.addEventListener('input',refreshDirect)
+$('#direct').onclick=()=>{
+ const id=youtubeId(input.value.trim())
+ if(!id)return
+ const link='https://www.youtube.com/watch?v='+id
+ panel('4K на устройстве')
+ el(section,'p','Скачивание идёт с YouTube прямо на ваше устройство. Для этого нужна программа. Используйте ролики, которые вам разрешено скачивать.')
+ function action(text,fn){
+ const b=el(section,'button',text,fn);b.className='chip direct-action';return b
+ }
+ function copy(name,value){
+ const b=action(name,async()=>{try{await navigator.clipboard.writeText(value);b.textContent='Скопировано ✓'}catch{el(section,'code',value)}})
+ }
+ function guide(name,url){
+ const a=el(section,'a',name);a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.className='chip direct-action'
+ }
+ el(section,'h3','Через приложение')
+ el(section,'p','Для Windows, macOS, Linux и Android. Скопируйте ссылку, вставьте её в video-dl и выберите видео со звуком в 2160p, если оно доступно.')
+ copy('Копировать ссылку',link)
+ guide('video-dl на GitHub ↗','https://github.com/Kenshin9977/video-dl')
+ el(section,'h3','Через терминал на компьютере')
+ el(section,'p','Установите yt-dlp, FFmpeg и Node.js. Запустите команду в папке для скачивания. Она запрашивает ровно 3840 × 2160 со звуком и сохраняет MKV. Если такого формата нет, команда сообщит об ошибке.')
+ const command='yt-dlp --ignore-config --js-runtimes node --no-playlist -f "bv[width=3840][height=2160]+ba/b[width=3840][height=2160]" --merge-output-format mkv '+link
+ el(section,'code',command)
+ copy('Копировать команду',command)
+ guide('Установка ↗','https://github.com/yt-dlp/yt-dlp#installation')
+ modal.scrollTop=0
+}
 const local=location.hostname==='127.0.0.1'
 if(local&&location.hash){
  const params=new URLSearchParams(location.hash.slice(1))
@@ -205,7 +249,9 @@ if(local&&location.hash){
  }
 }
 
+refreshDirect()
 $('form').onsubmit=async e=>{
+ refreshDirect()
  e.preventDefault()
  const url=input.value.trim(),sel=$('#qualitySelect'),q=sel.value,label=sel.selectedOptions[0].text
  if(!/^https?:\/\//i.test(url)){msg.textContent='Вставьте ссылку, начинающуюся с https:// или http://';input.focus();return}
