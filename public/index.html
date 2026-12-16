@@ -204,12 +204,7 @@ if(local&&location.hash){
  window.history.replaceState(null,'','/')
  }
 }
-function fallback(url,q){
- const a=el(msg,'a','Скачать через локальный Vido')
- a.href='http://127.0.0.1:8871/#'+new URLSearchParams({url,q})
- a.target='_blank';a.rel='noopener noreferrer';a.style.display='block'
- el(msg,'small','На этом компьютере должен быть запущен start.cmd.')
-}
+
 $('form').onsubmit=async e=>{
  e.preventDefault()
  const url=input.value.trim(),sel=$('#qualitySelect'),q=sel.value,label=sel.selectedOptions[0].text
@@ -218,15 +213,21 @@ $('form').onsubmit=async e=>{
  try{
  if(location.hostname!=='127.0.0.1'){
   msg.textContent='Готовим видео. Не закрывайте эту вкладку…'
-  const r=await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({url,q})})
+  const request=()=>fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({url,q})})
+  let r=await request()
+  if([502,503].includes(r.status)){
+   msg.textContent='Сервер занят. Повторяем загрузку…'
+   await new Promise(resolve=>setTimeout(resolve,2000))
+   r=await request()
+  }
   if(!r.ok){
    const info=await r.json().catch(()=>({}))
    msg.textContent=info.error||'Сервер не смог обработать эту ссылку.'
-   fallback(url,q);return
+   return
   }
   const blob=await r.blob()
   if(!blob.size)throw Error()
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Vido.'+r.headers.get('X-Ext');a.textContent='Сохранить файл'
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(decodeURIComponent(r.headers.get('X-Title')||'Vido').replace(/[\\/:*?"<>|]/g,'_').slice(0,120)||'Vido')+'.'+r.headers.get('X-Ext');a.textContent='Сохранить файл'
   msg.textContent=r.headers.get('X-Silent')==='1'?'Видео без аудиодорожки · ':'Видео готово · ';msg.append(a);a.click()
   save([{url,q,label,date:Date.now(),title:decodeURIComponent(r.headers.get('X-Title')||'')||new URL(url).hostname},...records()])
   return
@@ -245,7 +246,7 @@ $('form').onsubmit=async e=>{
  return
  }
  }
- }catch{msg.textContent=location.hostname==='127.0.0.1'?'Сервер недоступен. Запустите start.cmd и повторите попытку.':'Загрузка прервалась. Попробуйте снизить качество.';if(!local)fallback(url,q)}
+ }catch{msg.textContent=location.hostname==='127.0.0.1'?'Сервер недоступен. Запустите start.cmd и повторите попытку.':'Загрузка прервалась. Попробуйте снизить качество.'}
  finally{btn.disabled=false}
 }
 </script></html>
