@@ -1,0 +1,111 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vido — скачать видео</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090912;color:#faf9ff;font:16px Arial,sans-serif;min-height:100svh;display:flex;flex-direction:column;position:relative;isolation:isolate;color-scheme:dark}
+body:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 52% 51% at 50% 46%,#40258077,transparent),radial-gradient(ellipse 70% 45% at 50% 55%,#21164166,transparent);z-index:-2}
+#waves{position:absolute;top:17%;width:100%;height:62%;z-index:-1}
+header,footer,.row,button,.field,label,.logo,.features,span{display:flex;align-items:center}
+header,footer{width:min(1200px,90%);margin:auto;justify-content:space-between;padding:26px 0}
+.logo{font-size:29px;font-weight:800;letter-spacing:-1.6px;gap:9px}
+button,input,select{font:inherit;color:inherit;border:none;background:none;min-width:0}
+button,select{cursor:pointer}button{justify-content:center;gap:9px;transition:.2s}button:hover{filter:brightness(1.23);color:white}button:disabled{opacity:.6;cursor:wait}
+svg{width:20px;height:20px;flex:none}.logo svg{width:38px;height:38px}
+#history,.paste{border:1px solid #ffffff19;background:#ffffff09;border-radius:13px;padding:11px 16px;font-size:14px;color:#e2dfef}
+main{margin:auto;text-align:center;width:min(720px,92%);padding:45px 0 90px}
+.hero{width:180px;height:130px;overflow:visible}
+h1{font-size:clamp(36px,5vw,63px);letter-spacing:-.055em;margin:15px 0 13px;font-weight:750;line-height:1.05}
+em{font-style:normal;color:#b397ff;background:linear-gradient(100deg,#d5bcff,#946aff);background-clip:text;-webkit-text-fill-color:transparent}
+p{color:#b0aac6;line-height:1.55;margin:0;font-size:18px}
+form{margin:35px auto 24px;background:linear-gradient(130deg,#252137,#161520);padding:18px;border:1px solid #ffffff26;border-radius:26px;box-shadow:0 20px 55px #0005,0 0 0 6px #ffffff03}
+.field,label{border:1px solid #ffffff21;border-radius:15px;gap:12px;padding:0 17px;height:66px;color:#aaa4be;background:#100f1c}
+.field:focus-within,label:focus-within{border-color:#ad88ff}
+input{flex:1;outline:none;color:white}input::placeholder{color:#898499}.paste{color:#cab5ff;background:#302548;padding:10px 14px;border:0;border-radius:10px;font-weight:bold}
+.row{margin-top:14px;gap:14px}label{height:60px;flex:1;background:#ffffff05;position:relative;color:#c2b1ff}
+select{width:100%;appearance:none;outline:none;color:white;padding-right:24px;height:100%}option{background:#1b1929}label svg:last-child{position:absolute;right:15px;pointer-events:none}
+#download{flex:1.3;height:60px;font-size:18px;font-weight:bold;border-radius:15px;background:linear-gradient(110deg,#925bff,#6435ed);box-shadow:inset 0 1px 1px #ffffff50,0 5px 22px #6737ef33}
+.features{justify-content:center;gap:29px;color:#aaa5bc;font-size:14px}span{gap:8px}.features svg{color:#b293ff;width:18px}
+footer{font-size:13px;color:#89849c;border-top:1px solid #ffffff11;margin-bottom:0}footer button{color:#b6b0c8;padding:0}
+dialog{background:#1b1929;border:1px solid #ffffff22;border-radius:22px;width:min(470px,92%);padding:25px;overflow-wrap:anywhere}dialog::backdrop{background:#05040bcc;backdrop-filter:blur(6px)}dialog button{float:right}dialog p,li{font-size:16px;line-height:1.6;margin:10px 0}a{color:#c2a6ff}#msg:not(:empty){margin-top:18px;color:#d4c6ff;font-size:15px}
+@media(max-width:620px){main{padding:23px 0 48px}.hero{width:140px;height:107px}header,footer{padding:20px 0}.row,footer{flex-direction:column;gap:13px}.row>*{width:100%;flex:none!important;height:54px!important}form{padding:12px;margin:25px 0 20px}.field{padding:0 11px;height:58px;gap:6px}.paste{font-size:0;gap:0;padding:9px}.features{gap:12px;font-size:12px;flex-wrap:wrap}span{gap:4px}p{font-size:16px}footer{text-align:center}h1{max-width:350px;margin:12px auto}}
+</style>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 16v3q0 2 2 2h12q2 0 2-2v-3" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="time" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2m2 7a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="clip" viewBox="0 0 24 24"><path d="M9 5H6q-2 0-2 2v13q0 2 2 2h12q2 0 2-2V7q0-2-2-2h-3M9 3h6v4H9Z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="quality" viewBox="0 0 24 24"><path d="M3 5h18v13H3zM9 21h6M9 9l6 3-6 3z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3 6q0 12 9 16 9-4 9-16ZM8 12l3 3 5-6" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol><symbol id="infinite" viewBox="0 0 24 24"><path d="M12 12C4-2-3 21 7 17c4-1 6-9 10-10 10-4 3 19-5 5Z" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+</defs></svg>
+<svg id="waves" viewBox="0 0 1440 520" preserveAspectRatio="none"></svg>
+<header><div class="logo"><svg viewBox="0 0 40 40"><path fill="#9260ff" d="M1 6h12l8 17L30 6h10L25 35H15Z"/><path fill="#cebaff" d="M16 6h10l-5 10Z"/></svg>Vido</div><button id="history"><svg aria-hidden="true"><use href="#time"/></svg> История</button></header>
+<main>
+<svg class="hero" viewBox="0 0 180 130">
+<defs><linearGradient id="g" x2=".6" y2="1"><stop stop-color="#e1caff"/><stop offset=".25" stop-color="#a36aff"/><stop offset=".75" stop-color="#6630f5"/><stop offset="1" stop-color="#9c68ff"/></linearGradient>
+<linearGradient id="w" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#dfceff"/></linearGradient></defs>
+<g transform="rotate(-10 90 65)" style="filter:drop-shadow(0 10px 22px #7631ff88)"><rect x="37" y="15" width="108" height="105" rx="31" fill="#4816b7" stroke="#985aff"/><rect x="37" y="10" width="106" height="103" rx="30" fill="url(#g)" stroke="#ccaaff" stroke-width="1.5"/><path d="M90 33v41M69 56l21 21 21-21M67 92h46" stroke="url(#w)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" fill="none" style="filter:drop-shadow(0 3px 2px #4716bf)"/></g>
+<path fill="#c9a8ff" d="M18 25q1 12 11 13-10 1-11 13-1-12-11-13 10-1 11-13M161 73q2 16 14 17-12 1-14 17-2-16-14-17 12-1 14-17"/><circle cx="154" cy="19" r="4" fill="#9660ff"/><circle cx="27" cy="103" r="3" fill="#965fff"/></svg>
+<h1>Скачать <em>видео</em> по ссылке</h1><p>Вставьте ссылку, выберите качество и скачайте видео</p>
+<form><div class="field"><svg aria-hidden="true"><use href="#link"/></svg><input id="url" aria-label="Ссылка на видео" placeholder="Вставьте ссылку на видео" autocomplete="off" inputmode="url"><button class="paste" type="button" aria-label="Вставить"><svg aria-hidden="true"><use href="#clip"/></svg> Вставить</button></div>
+<div class="row"><label><svg aria-hidden="true"><use href="#quality"/></svg><select id="qualitySelect" aria-label="Качество"><option value="best">Лучшее качество</option><option value="2160">4K · 2160p</option><option value="1440">2K · 1440p</option><option value="1080">Full HD · 1080p</option><option value="720">HD · 720p</option><option value="480">480p</option><option value="360">360p</option><option value="low">Минимум · 144p</option></select><svg aria-hidden="true"><use href="#chev"/></svg></label><button id="download"><svg aria-hidden="true"><use href="#down"/></svg> Скачать видео</button></div><div role="status" id="msg"></div></form>
+<div class="features"><span><svg aria-hidden="true"><use href="#bolt"/></svg> До 4K</span><span><svg aria-hidden="true"><use href="#shield"/></svg> Без регистрации</span><span><svg aria-hidden="true"><use href="#infinite"/></svg> YouTube · TikTok · Instagram</span></div></main>
+<footer>Скачивайте только видео, на которые у вас есть права.<button id="help">Как это работает?</button></footer>
+<dialog><button onclick="this.parentNode.close()" aria-label="Закрыть">✕</button><section></section></dialog>
+<script>
+const $=s=>document.querySelector(s),input=$('#url'),msg=$('#msg'),btn=$('#download'),modal=$('dialog'),section=$('section')
+for(let i=0;i<45;i++){
+ $('#waves').insertAdjacentHTML('beforeend','<path d="M-30 '+(125+i*4)+' C260 '+(90+i*8)+' 270 '+(480-i*3)+' 690 343 S1170 '+(40+i*8)+' 1490 '+(190-i*2)+'" fill="none" stroke="hsl('+(247+i*.7)+' 100% 68%)" opacity="'+(.07+.21*Math.sin(i/44*Math.PI))+'"/>')
+}
+$('.paste').onclick=async()=>{
+ try{input.value=(await navigator.clipboard.readText()).trim();msg.textContent=''}
+ catch{msg.textContent='Вставьте ссылку вручную с помощью Ctrl + V.'}
+ input.focus()
+}
+$('#help').onclick=()=>{
+ section.innerHTML='<h2>Как скачать видео</h2><p>Скопируйте адрес открытого ролика или прямую ссылку на файл. Вставьте её и нажмите «Скачать видео».</p><p>Выбранное разрешение задаёт верхнюю границу для известных форматов. Если качество неизвестно, оригинал может быть больше. Режим 144p дополнительно сжимает файл.</p><p>Поддерживаются публичные ролики YouTube, TikTok и Instagram по HTTPS. Время обработки ограничено 5 минутами. Большие файлы могут не загрузиться. Некоторые требуют входа или блокируют загрузки. Видео с DRM недоступны.</p><p>История хранится в этом браузере. Сохраните файл до закрытия вкладки.</p>'
+ modal.showModal()
+}
+const records=()=>JSON.parse(localStorage.vido||'[]')
+$('#history').onclick=()=>{
+ section.innerHTML='<h2>История загрузок</h2>'
+ if(!records().length)section.innerHTML+='<p>Здесь появятся ваши скачанные видео.</p>'
+ else{
+ for(const r of records()){
+ let p=document.createElement('p'),a=document.createElement('button')
+ p.textContent=r.title+' · '+r.label
+ a.textContent='Повторить';a.style.color='#b99aff'
+ a.onclick=()=>{input.value=r.url;$('#qualitySelect').value=r.q;modal.close();$('form').requestSubmit()}
+ p.prepend(a);section.append(p)
+ }
+ const clear=document.createElement('button');clear.textContent='Очистить историю';clear.onclick=()=>{localStorage.removeItem('vido');modal.close()};section.append(clear)
+ }
+ modal.showModal()
+}
+$('form').onsubmit=async e=>{
+ e.preventDefault()
+ const url=input.value.trim(),sel=$('#qualitySelect'),q=sel.value,label=sel.selectedOptions[0].text
+ if(!/^https?:\/\//i.test(url)){msg.textContent='Вставьте ссылку, начинающуюся с https:// или http://';input.focus();return}
+ btn.disabled=true;msg.textContent='Проверяем ссылку…'
+ try{
+ if(location.hostname!=='127.0.0.1'){
+  msg.textContent='Готовим видео. Не закрывайте эту вкладку…'
+  const r=await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({url,q})})
+  if(!r.ok){msg.textContent=r.status===422?'Ролик недоступен или не укладывается в ограничения сервера. Попробуйте другое качество.':'Не удалось загрузить видео. Попробуйте позже.';return}
+  const blob=await r.blob()
+  if(!blob.size)throw Error()
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Vido.'+r.headers.get('X-Ext');a.textContent='Сохранить файл'
+  msg.textContent=r.headers.get('X-Silent')==='1'?'Видео без аудиодорожки · ':'Видео готово · ';msg.append(a);a.click()
+  try{localStorage.vido=JSON.stringify([{url,q,label,title:new URL(url).hostname},...records()].slice(0,20))}catch{}
+  return
+ }
+ const {id,error}=await (await fetch('/start',{method:'POST',headers:{'X-Vido':'1'},body:JSON.stringify({url,q})})).json()
+ if(error){msg.textContent=error;return}
+ while(true){
+ await new Promise(r=>setTimeout(r,850))
+ const j=await (await fetch('/status/'+id)).json()
+ msg.textContent=j.error||j.status
+ if(j.error)return
+ if(j.ready){
+ const a=document.createElement('a');a.href='/file/'+id;a.textContent='Сохранить файл';a.download=''
+ msg.textContent=j.silent?'Видео без аудиодорожки · ':'Видео готово · ';msg.append(a);a.click()
+ try{localStorage.vido=JSON.stringify([{url,q,label,title:j.title},...records()].slice(0,20))}catch{}
+ return
+ }
+ }
+ }catch{msg.textContent=location.hostname==='127.0.0.1'?'Сервер недоступен. Запустите start.cmd и повторите попытку.':'Загрузка прервалась. Попробуйте снизить качество.'}
+ finally{btn.disabled=false}
+}
+</script></html>

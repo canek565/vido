@@ -1,0 +1,41 @@
+import fs from 'node:fs'
+import {spawn} from 'node:child_process'
+function run(j,exe,args){
+ return new Promise((resolve,reject)=>{
+  const p=j.proc=spawn('bin/'+exe+(process.platform==='win32'?'.exe':''),args,{windowsHide:true,timeout:245000})
+  let err=''
+  p.stderr.on('data',d=>err=(err+d).slice(-2000))
+  p.stdout.on('data',d=>{
+   for(const line of String(d).split(/[\r\n]+/)){
+    if(line.startsWith('TITLE:'))j.title=line.slice(6)
+    const percent=line.match(/\[download\]\s+([\d.]+%)/)
+    if(percent)j.status='Загрузка дорожки · '+percent[1]
+    if(line.includes('[Merger]'))j.status='Объединяем видео и звук…'
+   }
+  })
+  p.on('error',reject)
+  p.on('close',code=>code?reject(Error(err)):resolve())
+ })
+}
+export async function download(j,url,q){
+ const dir=j.dir
+ try{
+  fs.mkdirSync(dir,{recursive:true})
+  const cap=q==='best'?'':q==='low'?'[height<=240]':'[height<='+q+']'
+
+  const format='bv*'+cap+'+ba/b'+cap+(q==='low'?'/wv*+wa/w':cap?'/b[height<=?'+q+']':'')
+  await run(j,'yt-dlp',['--ignore-config','--no-cache-dir','--no-live-from-start','--playlist-items','1','--max-filesize','850M','--use-extractors','youtube,tiktok,tiktokvm,instagram','--no-playlist','--no-simulate','--newline','--encoding','utf-8','--js-runtimes','node','--ffmpeg-location','bin','--print','before_dl:TITLE:%(title)s','--progress','-f',format,'-o',dir+'/source.%(ext)s','--',url])
+  const src=fs.readdirSync(dir).find(f=>/^source\.\w+$/.test(f))
+  if(!src)throw Error()
+  j.file=dir+'/'+src
+  if(q==='low'){
+   j.status='Сжимаем видео до 144p…'
+   await run(j,'ffmpeg',['-loglevel','error','-i',j.file,'-vf','scale=-2:min(144\\,ih)','-c:v','libx264','-preset','veryfast','-crf','36','-pix_fmt','yuv420p','-c:a','aac','-b:a','32k',dir+'/small.mp4'])
+   j.file=dir+'/small.mp4'
+  }
+  await run(j,'ffmpeg',['-v','error','-i',j.file,'-map','0:a:0','-t','1','-f','null','-']).catch(()=>{j.silent=true})
+  j.ready=true
+ }catch(e){
+  j.error=/Unsupported URL/.test(e.message)?'Сайт не поддерживается. Попробуйте прямую ссылку на видео.':/format is not available/.test(e.message)?'Такого качества нет. Выберите лучшее доступное.':'Не удалось получить видео. Проверьте ссылку, подключение и доступ к ролику.'
+ }
+}

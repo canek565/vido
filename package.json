@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"@ffmpeg-installer/linux-x64":"4.1.0"}}
