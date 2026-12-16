@@ -209,9 +209,36 @@ function youtubeId(raw){
  return id&&/^[a-zA-Z0-9_-]{11}$/.test(id)?id:''
  }catch{return ''}
 }
+const recentFiles=new Map()
+function startFile(href){
+ const link=document.createElement('a')
+ link.href=href
+ link.referrerPolicy='no-referrer'
+ link.download=''
+ document.body.append(link)
+ link.click()
+ link.remove()
+}
+async function autoHD(id,url,q){
+ msg.textContent=q==='1080'?'Готовим 1080p со звуком…':'4K недоступно. Готовим 1080p…'
+ try{
+  let data=recentFiles.get(id)
+  if(!data||data.until<Date.now()){
+   const r=await fetch('/api/youtube',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({id})})
+   if(!r.ok)throw Error()
+   data=await r.json()
+   const u=new URL(data.url)
+   if(u.protocol!=='https:'||!(u.hostname==='savedock.pro'||u.hostname.endsWith('.savedock.pro')))throw Error()
+   recentFiles.set(id,{...data,until:Date.now()+300000})
+  }
+  startFile(data.url)
+  msg.textContent='Скачивание запрошено · '+(data.quality||'MP4')+(data.size?' · '+Math.round(data.size/1000000)+' МБ':'')
+  save([{url,q:'1080',label:data.quality||'1080p',date:Date.now(),title:data.title||'YouTube'},...records().filter(r=>r.url!==url)])
+ }catch{showPlayerDownload(id,url,q)}
+}
 function showPlayerDownload(id,url,q){
  msg.replaceChildren()
- el(msg,'div',q==='1080'?'YouTube · MP4 1080p':'4K недоступно · MP4 1080p')
+ el(msg,'div','Автозагрузка недоступна. Резервный вариант через SaveNow')
  const frame=document.createElement('iframe')
  frame.title='SaveNow — скачать MP4 1080p'
  frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads')
@@ -234,7 +261,7 @@ function refreshDirect(){
  const notice=$('#notice')
  notice.hidden=local||!yt||!['best','2160','1080'].includes(q)
  notice.style.display=notice.hidden?'none':'block'
- notice.textContent=(q==='1080'?'Для 1080p':'Если 4K недоступно, для 1080p')+' ссылка передаётся SaveNow. Частота кадров зависит от ролика.'
+ notice.textContent=(q==='1080'?'Для 1080p':'Если 4K недоступно, для 1080p')+' ссылка передаётся SaveDock, при отказе — SaveNow. Частота кадров зависит от ролика.'
 }
 $('#qualitySelect').onchange=()=>{chosen=true;refreshDirect()}
 input.addEventListener('input',refreshDirect)
@@ -262,10 +289,10 @@ $('form').onsubmit=async e=>{
   msg.textContent='Готовим видео. Не закрывайте эту вкладку…'
   const request=()=>fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({url,q})})
   const videoId=youtubeId(url)
-  if(videoId&&q==='1080'){showPlayerDownload(videoId,url,q);return}
+  if(videoId&&q==='1080'){await autoHD(videoId,url,q);return}
   let r=await request().catch(()=>null)
   if(videoId&&['best','2160'].includes(q)&&!r?.ok){
-   if(input.value.trim()===url&&sel.value===q)showPlayerDownload(videoId,url,q)
+   if(input.value.trim()===url&&sel.value===q)await autoHD(videoId,url,q)
    else msg.textContent=''
    return
   }
@@ -282,8 +309,8 @@ $('form').onsubmit=async e=>{
   }
   const blob=await r.blob()
   if(!blob.size)throw Error()
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(decodeURIComponent(r.headers.get('X-Title')||'Vido').replace(/[\\/:*?"<>|]/g,'_').slice(0,120)||'Vido')+'.'+r.headers.get('X-Ext');a.textContent='Сохранить файл'
-  msg.textContent=r.headers.get('X-Silent')==='1'?'Видео без аудиодорожки · ':'Видео готово · ';msg.append(a);a.click()
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(decodeURIComponent(r.headers.get('X-Title')||'Vido').replace(/[\\/:*?"<>|]/g,'_').slice(0,120)||'Vido')+'.'+r.headers.get('X-Ext');setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+  msg.textContent=r.headers.get('X-Silent')==='1'?'Видео без аудиодорожки':'Скачивание запрошено';a.click()
   save([{url,q,label,date:Date.now(),title:decodeURIComponent(r.headers.get('X-Title')||'')||new URL(url).hostname},...records()])
   return
  }
@@ -295,8 +322,8 @@ $('form').onsubmit=async e=>{
  msg.textContent=j.error||j.status
  if(j.error)return
  if(j.ready){
- const a=document.createElement('a');a.href='/file/'+id;a.textContent='Сохранить файл';a.download=''
- msg.textContent=j.silent?'Видео без аудиодорожки · ':'Видео готово · ';msg.append(a);a.click()
+ const a=document.createElement('a');a.href='/file/'+id;a.download=''
+ msg.textContent=j.silent?'Видео без аудиодорожки':'Скачивание запрошено';a.click()
  save([{url,q,label,date:Date.now(),title:j.title},...records()])
  return
  }
