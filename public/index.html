@@ -88,7 +88,7 @@ section code{display:block;background:var(--base);border-radius:12px;padding:12p
 <path fill="#c9a8ff" d="M18 25q1 12 11 13-10 1-11 13-1-12-11-13 10-1 11-13M161 73q2 16 14 17-12 1-14 17-2-16-14-17 12-1 14-17"/><circle cx="154" cy="19" r="4" fill="#9660ff"/><circle cx="27" cy="103" r="3" fill="#965fff"/></svg>
 <h1>Скачать <em>видео</em> по ссылке</h1><p>Вставьте ссылку, выберите качество и скачайте видео</p>
 <form><div class="field"><svg aria-hidden="true"><use href="#link"/></svg><input id="url" aria-label="Ссылка на видео" placeholder="Вставьте ссылку на видео" autocomplete="off" inputmode="url"><button class="paste" type="button" aria-label="Вставить"><svg aria-hidden="true"><use href="#clip"/></svg> Вставить</button></div>
-<div class="row"><label><svg aria-hidden="true"><use href="#quality"/></svg><select id="qualitySelect" aria-label="Качество"><option value="best">Лучшее качество</option><option value="2160">4K · 2160p</option><option value="1440">2K · 1440p</option><option value="1080">Full HD · 1080p</option><option value="720">HD · 720p</option><option value="480">480p</option><option value="360">360p</option><option value="low">Минимум · 144p</option></select><svg aria-hidden="true"><use href="#chev"/></svg></label><button id="download"><svg aria-hidden="true"><use href="#down"/></svg> Скачать видео</button></div><small id="notice" hidden style="margin:14px 6px 0;color:var(--muted);line-height:1.5"></small><div role="status" id="msg"></div></form><button hidden id="direct">YouTube · 4K со звуком на устройстве ↗</button>
+<div class="row"><label><svg aria-hidden="true"><use href="#quality"/></svg><select id="qualitySelect" aria-label="Качество"><option value="best">Лучшее качество</option><option value="2160">4K · 2160p</option><option value="1440">2K · 1440p</option><option value="1080">Full HD · 1080p до 60 fps</option><option value="720">HD · 720p</option><option value="480">480p</option><option value="360">360p</option><option value="low">Минимум · 144p</option></select><svg aria-hidden="true"><use href="#chev"/></svg></label><button id="download"><svg aria-hidden="true"><use href="#down"/></svg> Скачать видео</button></div><small id="notice" hidden style="margin:14px 6px 0;color:var(--muted);line-height:1.5"></small><div role="status" id="msg"></div></form>
 <div class="features"><span><svg aria-hidden="true"><use href="#bolt"/></svg> До 4K</span><span><svg aria-hidden="true"><use href="#shield"/></svg> Без регистрации</span><span><svg aria-hidden="true"><use href="#infinite"/></svg> 17 платформ</span></div><button id="sites">YouTube · TikTok · Instagram · Reddit <strong>+13</strong></button></main>
 <footer>Скачивайте только видео, на которые у вас есть права.<button id="help">Как это работает?</button></footer>
 <dialog><button onclick="this.parentNode.close()" aria-label="Закрыть">✕</button><section></section></dialog>
@@ -190,7 +190,7 @@ $('#history').onclick=()=>{
  if(!(r.title+' '+platform+' '+r.label+' '+host).toLowerCase().includes(search.value.trim().toLowerCase()))return
  const item=el(list,'article','');el(item,'b',r.title)
  el(item,'small',[platform,r.label,r.date&&new Date(r.date).toLocaleString('ru-RU')].filter(Boolean).join(' · '))
- el(item,'button','Повторить',()=>{input.value=r.url;$('#qualitySelect').value=r.q;modal.close();$('form').requestSubmit()}).disabled=btn.disabled
+ el(item,'button','Повторить',()=>{chosen=true;input.value=r.url;$('#qualitySelect').value=r.q;modal.close();$('form').requestSubmit()}).disabled=btn.disabled
  el(item,'button','Удалить',()=>{save(records().filter((_,i)=>i!==index));render()})
  })
  if(!list.children.length)el(list,'p','Нет записей')
@@ -209,44 +209,37 @@ function youtubeId(raw){
  return id&&/^[a-zA-Z0-9_-]{11}$/.test(id)?id:''
  }catch{return ''}
 }
+function showPlayerDownload(id,url,q){
+ msg.replaceChildren()
+ el(msg,'div',q==='1080'?'YouTube · MP4 1080p':'4K недоступно · MP4 1080p')
+ const frame=document.createElement('iframe')
+ frame.title='SaveNow — скачать MP4 1080p'
+ frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads')
+ frame.referrerPolicy='no-referrer'
+ frame.style.cssText='display:block;border:0;width:min(100%,320px);height:86px;margin:10px auto;border-radius:12px'
+ const link=new URL('https://p.savenow.to/api/button/')
+ link.searchParams.set('url','https://www.youtube.com/watch?v='+id)
+ link.searchParams.set('f','1080')
+ frame.src=link.href
+ msg.append(frame)
+ el(msg,'small','Нажмите Download MP4, дождитесь обработки и нажмите Download Now! Для сохранения не нужны программы или расширения.')
+ save([{url,q:'1080',label:'1080p · запрос',date:Date.now(),title:'YouTube · '+id},...records().filter(r=>r.url!==url)])
+}
 function refreshDirect(){
- const yt=!!youtubeId(input.value.trim()),q=$('#qualitySelect').value
- $('#direct').hidden=!yt
+ if(msg.querySelector('iframe'))msg.replaceChildren()
+ const yt=!!youtubeId(input.value.trim())
+ if(!local&&!chosen)$('#qualitySelect').value=yt?'1080':'best'
+ const q=$('#qualitySelect').value
+
  const notice=$('#notice')
  notice.hidden=local||!yt||!['best','2160','1080'].includes(q)
  notice.style.display=notice.hidden?'none':'block'
- notice.textContent=(q==='1080'?'Для 1080p':'Если 4K недоступно, для загрузки до 1080p')+' ссылка на ролик передаётся SaveDock. Лимит сервиса — 500 МБ и 2 загрузки в сутки на IP сервера. Частота кадров зависит от источника.'
+ notice.textContent=(q==='1080'?'Для 1080p':'Если 4K недоступно, для 1080p')+' ссылка передаётся SaveNow. Частота кадров зависит от ролика.'
 }
-$('#qualitySelect').onchange=refreshDirect
+$('#qualitySelect').onchange=()=>{chosen=true;refreshDirect()}
 input.addEventListener('input',refreshDirect)
-$('#direct').onclick=()=>{
- const id=youtubeId(input.value.trim())
- if(!id)return
- const link='https://www.youtube.com/watch?v='+id
- panel('4K на устройстве')
- el(section,'p','Скачивание идёт с YouTube прямо на ваше устройство. Для этого нужна программа. Используйте ролики, которые вам разрешено скачивать.')
- function action(text,fn){
- const b=el(section,'button',text,fn);b.className='chip direct-action';return b
- }
- function copy(name,value){
- const b=action(name,async()=>{try{await navigator.clipboard.writeText(value);b.textContent='Скопировано ✓'}catch{el(section,'code',value)}})
- }
- function guide(name,url){
- const a=el(section,'a',name);a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.className='chip direct-action'
- }
- el(section,'h3','Через приложение')
- el(section,'p','Для Windows, macOS, Linux и Android. Скопируйте ссылку, вставьте её в video-dl и выберите видео со звуком в 2160p, если оно доступно.')
- copy('Копировать ссылку',link)
- guide('video-dl на GitHub ↗','https://github.com/Kenshin9977/video-dl')
- el(section,'h3','Через терминал на компьютере')
- el(section,'p','Установите yt-dlp, FFmpeg и Node.js. Запустите команду в папке для скачивания. Она запрашивает ровно 3840 × 2160 со звуком и сохраняет MKV. Если такого формата нет, команда сообщит об ошибке.')
- const command='yt-dlp --ignore-config --js-runtimes node --no-playlist -f "bv[width=3840][height=2160]+ba/b[width=3840][height=2160]" --merge-output-format mkv '+link
- el(section,'code',command)
- copy('Копировать команду',command)
- guide('Установка ↗','https://github.com/yt-dlp/yt-dlp#installation')
- modal.scrollTop=0
-}
 const local=location.hostname==='127.0.0.1'
+let chosen=false
 if(local&&location.hash){
  const params=new URLSearchParams(location.hash.slice(1))
  const q=params.get('q')
@@ -269,18 +262,11 @@ $('form').onsubmit=async e=>{
   msg.textContent='Готовим видео. Не закрывайте эту вкладку…'
   const request=()=>fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({url,q})})
   const videoId=youtubeId(url)
-  const useDock=videoId&&['best','2160','1080'].includes(q)
-  let r=useDock&&q==='1080'?null:await request().catch(()=>null)
-  if(useDock&&!r?.ok){
-   msg.textContent=q==='1080'?'Готовим видео до 1080p со звуком…':'4K недоступно. Пробуем 1080p со звуком…'
-   const backup=await fetch('/api/youtube',{method:'POST',headers:{'Content-Type':'application/json','X-Vido':'1'},body:JSON.stringify({id:videoId})})
-   const data=await backup.json()
-   if(!backup.ok){msg.textContent=data.error||'Видео недоступно.';return}
-   const a=document.createElement('a')
-   a.href=data.url;a.rel='noreferrer';a.referrerPolicy='no-referrer';a.textContent='Сохранить файл'
-   msg.textContent=(data.quality||'Видео готово')+' · '+(data.size?Math.round(data.size/1000000)+' МБ · ':'')
-   msg.append(a);a.click()
-   save([{url,q,label:data.quality||label,date:Date.now(),title:data.title||'YouTube'},...records()])
+  if(videoId&&q==='1080'){showPlayerDownload(videoId,url,q);return}
+  let r=await request().catch(()=>null)
+  if(videoId&&['best','2160'].includes(q)&&!r?.ok){
+   if(input.value.trim()===url&&sel.value===q)showPlayerDownload(videoId,url,q)
+   else msg.textContent=''
    return
   }
   if(!r)throw Error()
