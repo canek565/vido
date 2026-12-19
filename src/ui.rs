@@ -747,28 +747,14 @@ impl eframe::App for Vido {
                     .show(ctx, |ui| {
                         ui.set_width(width - 40.);
                         ui.spacing_mut().item_spacing = vec2(10., 10.);
-                        ui.horizontal(|ui| {
-                            if !self.history.is_empty() {
-                                ui.label(
-                                    RichText::new(format!("Файлов: {}", self.history.len()))
-                                        .color(hi),
-                                );
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if ui
-                                        .add(
-                                            Button::new(
-                                                RichText::new("Очистить список").color(sub),
-                                            )
-                                            .frame(false),
-                                        )
-                                        .clicked()
-                                    {
-                                        self.history.clear();
-                                        self.persist();
-                                    }
-                                });
-                            }
-                        });
+                        let mut remove = None;
+                        if self.library.toolbar(ui, &mut self.history) {
+                            self.persist();
+                        }
+                        let matches = self.library.matches(&self.history);
+                        if matches.is_empty() && !self.history.is_empty() {
+                            ui.label("Ничего не найдено. Измените запрос или фильтр.");
+                        }
                         if self.history.is_empty() {
                             let (r, _) =
                                 ui.allocate_exact_size(vec2(width - 40., 145.), Sense::hover());
@@ -797,7 +783,8 @@ impl eframe::App for Vido {
                         ScrollArea::vertical()
                             .max_height(screen.height() * 0.56)
                             .show(ui, |ui| {
-                                for path in &self.history {
+                                for index in matches {
+                                    let path = &self.history[index];
                                     Frame::new()
                                         .fill(panel)
                                         .corner_radius(13)
@@ -827,10 +814,17 @@ impl eframe::App for Vido {
                                                     .unwrap_or_default()
                                                     .to_string_lossy();
                                                 ui.add_sized(
-                                                    [ui.available_width() - 108., 34.],
+                                                    [ui.available_width() - 192., 34.],
                                                     Label::new(name.as_ref()).truncate(),
                                                 )
-                                                .on_hover_text(name.as_ref());
+                                                .on_hover_text(path.display().to_string());
+                                                if ui
+                                                    .add_sized([72., 34.], Button::new("Убрать"))
+                                                    .on_hover_text("Только из истории")
+                                                    .clicked()
+                                                {
+                                                    remove = Some(index);
+                                                }
                                                 if ui
                                                     .add_sized([96., 34.], Button::new("Показать"))
                                                     .clicked()
@@ -844,8 +838,15 @@ impl eframe::App for Vido {
                                         });
                                 }
                             });
+                        if let Some(i) = remove {
+                            self.library.remove(&mut self.history, i);
+                            self.persist();
+                        }
                     });
                 self.show_history = hist;
+                if !hist {
+                    self.library = Default::default();
+                }
             });
     }
 }

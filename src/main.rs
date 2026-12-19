@@ -205,6 +205,7 @@ fn download_control(
 struct Vido {
     jobs: Manager,
     show_history: bool,
+    library: library::Library,
     show_themes: bool,
     updates: update::Updates,
     url: String,
@@ -291,6 +292,7 @@ impl Vido {
     }
 }
 
+mod library;
 mod ui;
 mod update;
 fn main() -> eframe::Result {
@@ -320,6 +322,7 @@ fn main() -> eframe::Result {
             let mut app = Vido {
                 jobs: Manager::default(),
                 show_history: false,
+                library: Default::default(),
                 show_themes: false,
                 updates: Default::default(),
                 url: String::new(),
