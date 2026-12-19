@@ -61,6 +61,7 @@ fn preview(url: &str) -> Option<String> {
 #[derive(Default)]
 pub struct Manager {
     pub active: Option<Job>,
+    pub failed: Vec<(Job, String, String)>,
     pub paused: Option<Job>,
     pub signal: Signal,
     pub title: String,
@@ -75,6 +76,14 @@ pub struct Manager {
     pub details: String,
 }
 impl Manager {
+    fn retry(&mut self, index: Option<usize>, queue: &mut VecDeque<Job>) {
+        if let Some(i) = index {
+            queue.push_back(self.failed.remove(i).0);
+        } else {
+            queue.extend(self.failed.drain(..).map(|f| f.0));
+        }
+    }
+
     pub fn observe(&mut self, url: &str, ctx: &Context) {
         if self.input != url {
             self.input = url.into();
@@ -111,7 +120,11 @@ impl Manager {
 }
 impl Vido {
     pub fn controls(&mut self, ui: &mut Ui, hi: Color32) {
-        if self.rx.is_none() && self.jobs.paused.is_none() && self.queue.is_empty() {
+        if self.rx.is_none()
+            && self.jobs.paused.is_none()
+            && self.queue.is_empty()
+            && self.jobs.failed.is_empty()
+        {
             return;
         }
         ui.horizontal(|ui| {
@@ -142,6 +155,14 @@ impl Vido {
             {
                 self.jobs.show = true;
             }
+            if !self.jobs.failed.is_empty() {
+                if ui
+                    .button(format!("Не удалось ({})", self.jobs.failed.len()))
+                    .clicked()
+                {
+                    self.jobs.show = true;
+                }
+            }
             ui.add(Label::new(RichText::new(&self.jobs.title).color(hi)).truncate())
                 .on_hover_text(&self.jobs.title);
         });
@@ -149,6 +170,9 @@ impl Vido {
     pub fn jobs_window(&mut self, ctx: &Context, width: f32) {
         let mut remove = None;
         let mut next = None;
+        let mut retry = None;
+        let mut dismiss = None;
+        let mut all = false;
         Window::new("Очередь загрузок")
             .open(&mut self.jobs.show)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -183,6 +207,50 @@ impl Vido {
                     ui.weak("Нет ожидающих загрузок");
                 }
                 ScrollArea::vertical().max_height(310.).show(ui, |ui| {
+                    if !self.jobs.failed.is_empty() {
+                        ui.horizontal(|ui| {
+                            ui.strong(format!("Не удалось · {}", self.jobs.failed.len()));
+                            all = ui.button("Повторить все").clicked();
+                        });
+                        for (i, ((url, q, path), title, reason)) in
+                            self.jobs.failed.iter().enumerate()
+                        {
+                            ui.push_id(("failed", i), |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.add_sized(
+                                        [ui.available_width() - 188., 30.],
+                                        Label::new(format!("{}  •  {}", QUAL[*q], title))
+                                            .truncate(),
+                                    )
+                                    .on_hover_text(format!(
+                                        "{}\n{}",
+                                        url,
+                                        path.display()
+                                    ));
+                                    if ui.button("Повторить").clicked() {
+                                        retry = Some(i);
+                                    }
+                                    if ui.button("Убрать").clicked() {
+                                        dismiss = Some(i);
+                                    }
+                                });
+                                ui.add(
+                                    Label::new(
+                                        RichText::new(reason)
+                                            .small()
+                                            .color(ui.visuals().error_fg_color),
+                                    )
+                                    .truncate(),
+                                )
+                                .on_hover_text(reason);
+                                ui.separator();
+                            });
+                        }
+                        if !self.queue.is_empty() {
+                            ui.strong("Ожидают загрузки");
+                        }
+                    }
+
                     for (i, (url, q, path)) in self.queue.iter().enumerate() {
                         ui.horizontal(|ui| {
                             ui.add_sized(
@@ -205,6 +273,19 @@ impl Vido {
                     }
                 });
             });
+        if all || retry.is_some() {
+            self.jobs.retry(retry, &mut self.queue);
+            self.error.clear();
+            self.save_queue();
+            ctx.request_repaint();
+        } else if let Some(i) = dismiss {
+            self.jobs.failed.remove(i);
+            if self.jobs.failed.is_empty() && self.status == "Загрузка не удалась"
+            {
+                self.status.clear();
+                self.error.clear();
+            }
+        }
         if let Some(i) = next {
             if let Some(job) = self.queue.remove(i) {
                 self.queue.push_front(job);
@@ -254,4 +335,30 @@ fn real_controls() {
             assert_eq!(result.unwrap_err(), "stopped");
         }
     }
+}
+
+#[test]
+fn retry_order_and_settings() {
+    let mut manager = Manager::default();
+    let jobs: Vec<Job> = (0..4)
+        .map(|i| {
+            (
+                format!("https://example.org/{i}"),
+                i,
+                PathBuf::from(format!("C:/out{i}")),
+            )
+        })
+        .collect();
+    let mut pending = VecDeque::from([jobs[0].clone()]);
+    for job in &jobs[1..] {
+        manager
+            .failed
+            .push((job.clone(), "title".into(), "error".into()));
+    }
+    manager.retry(Some(1), &mut pending);
+    assert_eq!(pending.back(), Some(&jobs[2]));
+    assert_eq!(manager.failed.len(), 2);
+    manager.retry(None, &mut pending);
+    assert!(manager.failed.is_empty());
+    assert_eq!(pending, [0, 2, 1, 3].map(|i: usize| jobs[i].clone()));
 }

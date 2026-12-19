@@ -246,7 +246,16 @@ impl Vido {
                     }
                     Event::Progress(s) => self.status = s,
                     Event::Done(r) => {
-                        self.jobs.active = None;
+                        if let Some(job) = self.jobs.active.take() {
+                            if let Err(reason) = &r {
+                                self.jobs.failed.push((
+                                    job,
+                                    self.jobs.title.clone(),
+                                    reason.clone(),
+                                ));
+                            }
+                            self.jobs.title.clear();
+                        }
                         self.rx = None;
                         self.save_queue();
                         match r {

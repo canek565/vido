@@ -104,6 +104,7 @@ impl Vido {
         match batch(&self.url, self.q, &self.destination, existing) {
             Ok(items) => {
                 self.jobs.show = items.len() > 1;
+                self.jobs.failed.retain(|(job, _, _)| !items.contains(job));
                 self.queue.extend(items);
                 self.url.clear();
                 self.error.clear();
