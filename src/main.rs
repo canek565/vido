@@ -50,20 +50,27 @@ fn command(path: PathBuf) -> Command {
     c.creation_flags(0x08000000);
     c
 }
+mod jobs;
+use jobs::*;
+use std::sync::atomic::Ordering;
 enum Event {
+    Title(String),
+    Stopped(bool),
     Progress(String),
     Done(Result<PathBuf, String>),
 }
+#[cfg(test)]
 fn download(url: String, q: usize, out: PathBuf, tx: &Sender<Event>) -> Result<PathBuf, String> {
-    #[cfg(test)]
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/test-bin");
-    #[cfg(not(test))]
-    let dir = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_owned();
-
+    download_control(url, q, out, tx, Signal::default())
+}
+fn download_control(
+    url: String,
+    q: usize,
+    out: PathBuf,
+    tx: &Sender<Event>,
+    signal: Signal,
+) -> Result<PathBuf, String> {
+    let dir = helpers();
     fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let mut c = command(dir.join("yt-dlp.exe"));
     c.current_dir(&out)
@@ -78,8 +85,8 @@ fn download(url: String, q: usize, out: PathBuf, tx: &Sender<Event>) -> Result<P
             "--encoding",
             "utf-8",
             "--progress",
-            "--progress-template",
-            "download:PROG:%(progress._percent_str)s  %(progress._speed_str)s",
+            "--continue","--print","before_dl:TITLE:%(title)s","--progress-template",
+            "download:PROG:%(progress._percent_str)s  %(progress._speed_str)s | %(progress._total_bytes_str)s | %(progress._eta_str)s",
             "--print",
             "after_move:FILE:%(filepath)s",
             "--ffmpeg-location",
@@ -117,6 +124,8 @@ fn download(url: String, q: usize, out: PathBuf, tx: &Sender<Event>) -> Result<P
             "mp4/mkv",
         ]);
     }
+    #[cfg(test)]
+    c.arg("--verbose");
     let mut child = c
         .args(["--", &url])
         .stdout(Stdio::piped())
@@ -128,23 +137,51 @@ fn download(url: String, q: usize, out: PathBuf, tx: &Sender<Event>) -> Result<P
         BufReader::new(err)
             .lines()
             .map_while(Result::ok)
+            .inspect(|line| {
+                #[cfg(test)]
+                if !line.contains("http") {
+                    println!("{line}");
+                }
+                #[cfg(not(test))]
+                let _ = line;
+            })
             .last()
             .unwrap_or_default()
     });
-    let mut file = None;
-    for l in BufReader::new(child.stdout.take().unwrap())
-        .lines()
-        .map_while(Result::ok)
-    {
-        if let Some(p) = l.strip_prefix("FILE:") {
-            file = Some(out.join(p))
+    let stdout = child.stdout.take().unwrap();
+    let events = tx.clone();
+    let reader = std::thread::spawn(move || {
+        let mut file = None;
+        for l in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Some(p) = l.strip_prefix("FILE:") {
+                file = Some(out.join(p))
+            }
+            if let Some(p) = l.strip_prefix("TITLE:") {
+                let _ = events.send(Event::Title(p.to_owned()));
+            }
+            if let Some(p) = l.strip_prefix("PROG:") {
+                let _ = events.send(Event::Progress(
+                    p.trim().replace(" | ", "  •  ").replace("NA", "—"),
+                ));
+            }
         }
-        if let Some(p) = l.strip_prefix("PROG:") {
-            let _ = tx.send(Event::Progress(p.trim().to_owned()));
+
+        file
+    });
+    let mut stopped = false;
+    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+        if signal.load(Ordering::Relaxed) > 0 && stop(&mut child) {
+            stopped = true;
+            break;
         }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
+    let file = reader.join().map_err(|_| "Ошибка чтения")?;
     let ok = child.wait().map_err(|e| e.to_string())?.success();
     let msg = errors.join().unwrap_or_default();
+    if stopped {
+        return Err("stopped".into());
+    }
     if ok {
         if let Some(path) = file.filter(|p| p.metadata().is_ok_and(|m| m.len() > 0)) {
             let audio = command(dir.join("ffmpeg.exe"))
@@ -165,6 +202,7 @@ fn download(url: String, q: usize, out: PathBuf, tx: &Sender<Event>) -> Result<P
     })
 }
 struct Vido {
+    jobs: Manager,
     show_history: bool,
     show_themes: bool,
     updates: update::Updates,
@@ -192,8 +230,20 @@ impl Vido {
             let events: Vec<_> = rx.try_iter().collect();
             for e in events {
                 match e {
+                    Event::Title(s) => self.jobs.title = s,
+                    Event::Stopped(pause) => {
+                        self.rx = None;
+                        if pause {
+                            self.jobs.paused = self.jobs.active.take();
+                            self.status = "Загрузка приостановлена".into();
+                        } else {
+                            self.jobs.active = None;
+                            self.status = "Загрузка отменена".into();
+                        }
+                    }
                     Event::Progress(s) => self.status = s,
                     Event::Done(r) => {
+                        self.jobs.active = None;
                         self.rx = None;
                         match r {
                             Ok(p) => {
@@ -212,13 +262,22 @@ impl Vido {
                 }
             }
         }
-        if self.rx.is_none() {
+        if self.rx.is_none() && self.jobs.paused.is_none() {
             if let Some((url, q, out)) = self.queue.pop_front() {
                 let (tx, rx) = mpsc::channel();
                 self.rx = Some(rx);
+                self.jobs.active = Some((url.clone(), q, out.clone()));
+                self.jobs.signal = Signal::default();
+                let signal = self.jobs.signal.clone();
+                self.jobs.title = url.clone();
+                self.error.clear();
                 self.status = format!("Получаем видео • {}", QUAL[q]);
                 std::thread::spawn(move || {
-                    let r = download(url, q, out, &tx);
+                    let r = download_control(url, q, out, &tx, signal.clone());
+                    if r.as_ref().err().is_some_and(|e| e == "stopped") {
+                        let _ = tx.send(Event::Stopped(signal.load(Ordering::Relaxed) == 1));
+                        return;
+                    }
                     let _ = tx.send(Event::Done(r));
                 });
             }
@@ -256,6 +315,7 @@ fn main() -> eframe::Result {
                 .set_pixels_per_point(cc.egui_ctx.pixels_per_point() * 1.05);
             ui::fonts(&cc.egui_ctx);
             Ok(Box::new(Vido {
+                jobs: Manager::default(),
                 show_history: false,
                 show_themes: false,
                 updates: Default::default(),

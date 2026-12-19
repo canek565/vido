@@ -314,6 +314,7 @@ impl eframe::App for Vido {
     }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.tick(ctx);
+        self.jobs.observe(self.url.trim(), ctx);
         let (_, light, accent, base, surface) = THEMES[self.theme];
         let a = rgb(accent);
         let bg = rgb(base);
@@ -360,7 +361,7 @@ impl eframe::App for Vido {
  let screen=ui.max_rect();let width=(screen.width()-64.).min(738.);
  let left=screen.center().x-width/2.;
  let p=ui.painter().clone();
- let compact=screen.height()<640.;
+ let compact=screen.height()<640.||self.rx.is_some()||self.jobs.paused.is_some();
  let shift=((screen.height()-670.)*0.28).clamp(0.,105.);
  let time=ctx.input(|i|i.time) as f32;
  scene(&p,screen.translate(vec2(0.,shift)),bg,a,compact,time);
@@ -373,7 +374,7 @@ impl eframe::App for Vido {
  for indices in [[0,1,2,6],[2,3,4,5],[2,5,6,2]]{p.add(Shape::convex_polygon(indices.iter().map(|i|verts[*i]).collect(),color,Stroke::NONE));}
  }}
  p.text(logo+vec2(44.,12.),Align2::LEFT_CENTER,"Vido",bold(26.),fg);
- self.updates.draw(ui,Rect::from_min_size(pos2(logo.x+110.,top-14.),vec2(128.,28.)),sub,self.rx.is_none()&&self.queue.is_empty()&&self.url.is_empty());
+ self.updates.draw(ui,Rect::from_min_size(pos2(logo.x+110.,top-14.),vec2(128.,28.)),sub,self.rx.is_none()&&self.jobs.paused.is_none()&&self.queue.is_empty()&&self.url.is_empty());
  let end=left+width;
  for (i,label) in ["История","Темы"].iter().enumerate(){
  let b=Rect::from_center_size(pos2(screen.right()-87.-i as f32*124.,top),vec2(114.,38.));
@@ -419,7 +420,7 @@ impl eframe::App for Vido {
  ui.spacing_mut().interact_size.y=29.;for(i,s)in QUAL.iter().enumerate(){ui.selectable_value(&mut self.q,i,*s);}
  });
  if self.q!=before{self.persist();}
- let label=if self.rx.is_some(){"Добавить в очередь"}else if self.q==8{"Скачать MP3"}else{"Скачать видео"};
+ let label=if self.rx.is_some()||self.jobs.paused.is_some(){"Добавить в очередь"}else if self.q==8{"Скачать MP3"}else{"Скачать видео"};
  let (r,b)=ui.allocate_exact_size(vec2(ui.available_width(),48.),Sense::click());
  let b=b.on_hover_cursor(CursorIcon::PointingHand);
  let t=ctx.animate_bool(b.id,b.hovered());
@@ -434,19 +435,22 @@ impl eframe::App for Vido {
  }
  });
  self.destination_row(ui,hi,sub);
+ if !self.url.is_empty()&&!self.jobs.details.is_empty(){ui.add(Label::new(RichText::new(&self.jobs.details).color(hi)).truncate()).on_hover_text(&self.jobs.details);}
+ self.controls(ui,hi);
  if !self.error.is_empty(){ui.add(Label::new(RichText::new(&self.error).color(if light{rgb(0xb1214a)}else{rgb(0xff93aa)})).truncate()).on_hover_text(&self.error);}
  else if !self.status.is_empty(){
- ui.horizontal(|ui|{if self.rx.is_some(){ui.spinner();}ui.label(RichText::new(&self.status).color(sub));if !self.queue.is_empty(){ui.label(format!("В очереди: {}",self.queue.len()));}});
+ ui.horizontal(|ui|{if self.rx.is_some(){ui.spinner();}ui.add(Label::new(RichText::new(&self.status).color(sub)).truncate()).on_hover_text(&self.status);});
  if let Some(percent)=self.status.split_once('%').and_then(|(n,_)|n.trim().parse::<f32>().ok()){ui.add(ProgressBar::new(percent/100.).fill(a).desired_height(5.));}
  }
  });
-  ui.add_space(if compact{0.}else{9.});
+ if self.rx.is_none()&&self.jobs.paused.is_none()&&self.jobs.details.is_empty(){ ui.add_space(if compact{0.}else{9.});
  ui.vertical_centered(|ui|{
  ui.label(RichText::new("До 8K     •     Без регистрации     •     Видео и MP3").color(hi).font(bold(14.)));
  ui.label(RichText::new("YouTube  ·  TikTok  ·  Instagram  ·  Reddit  ·  и другие").color(sub).size(14.));
 
+ });}
  });
- });
+ self.jobs_window(ctx,width);
  let mut changed=false;
  Window::new("Темы оформления").open(&mut self.show_themes).anchor(Align2::CENTER_CENTER,Vec2::ZERO).resizable(false).collapsible(false).show(ctx,|ui|{
  changed=theme_picker(ui,&mut self.theme);
