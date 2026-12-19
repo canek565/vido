@@ -51,13 +51,15 @@ fn command(path: PathBuf) -> Command {
     c
 }
 mod jobs;
+mod progress;
 mod queue;
 use jobs::*;
 use std::sync::atomic::Ordering;
 enum Event {
     Title(String),
     Stopped(bool),
-    Progress(String),
+    Progress(progress::Progress),
+    Stage(String),
     Done(Result<PathBuf, String>),
 }
 #[cfg(test)]
@@ -86,8 +88,13 @@ fn download_control(
             "--encoding",
             "utf-8",
             "--progress",
-            "--continue","--print","before_dl:TITLE:%(title)s","--progress-template",
-            "download:PROG:%(progress._percent_str)s  %(progress._speed_str)s | %(progress._total_bytes_str)s | %(progress._eta_str)s",
+            "--continue",
+            "--print",
+            "before_dl:TITLE:%(title)s",
+            "--progress-template",
+            progress::TEMPLATE,
+            "--print",
+            "post_process:PROCESS:%(id)s",
             "--print",
             "after_move:FILE:%(filepath)s",
             "--ffmpeg-location",
@@ -161,8 +168,18 @@ fn download_control(
                 let _ = events.send(Event::Title(p.to_owned()));
             }
             if let Some(p) = l.strip_prefix("PROG:") {
-                let _ = events.send(Event::Progress(
-                    p.trim().replace(" | ", "  •  ").replace("NA", "—"),
+                if let Some(info) = progress::parse(p) {
+                    let _ = events.send(Event::Progress(info));
+                }
+            }
+            if l.starts_with("PROCESS:") {
+                let _ = events.send(Event::Stage(
+                    if q == 8 {
+                        "Готовим MP3"
+                    } else {
+                        "Обрабатываем видео"
+                    }
+                    .into(),
                 ));
             }
         }
@@ -185,6 +202,7 @@ fn download_control(
     }
     if ok {
         if let Some(path) = file.filter(|p| p.metadata().is_ok_and(|m| m.len() > 0)) {
+            let _ = tx.send(Event::Stage("Проверяем звук…".into()));
             let audio = command(dir.join("ffmpeg.exe"))
                 .args(["-v", "error", "-i"])
                 .arg(&path)
@@ -234,6 +252,7 @@ impl Vido {
                 match e {
                     Event::Title(s) => self.jobs.title = s,
                     Event::Stopped(pause) => {
+                        self.jobs.fraction = None;
                         self.rx = None;
                         if pause {
                             self.jobs.paused = self.jobs.active.take();
@@ -244,7 +263,14 @@ impl Vido {
                             self.save_queue();
                         }
                     }
-                    Event::Progress(s) => self.status = s,
+                    Event::Progress(s) => {
+                        self.jobs.fraction = s.fraction;
+                        self.status = s.label;
+                    }
+                    Event::Stage(s) => {
+                        self.jobs.fraction = None;
+                        self.status = s;
+                    }
                     Event::Done(r) => {
                         if let Some(job) = self.jobs.active.take() {
                             if let Err(reason) = &r {
@@ -256,6 +282,7 @@ impl Vido {
                             }
                             self.jobs.title.clear();
                         }
+                        self.jobs.fraction = None;
                         self.rx = None;
                         self.save_queue();
                         match r {
@@ -388,4 +415,29 @@ fn custom_download() {
         file.metadata().unwrap().len(),
         file.display()
     );
+}
+
+#[test]
+#[ignore = "Requires packaged helpers and a local HTTP media fixture"]
+fn fixture_progress() {
+    let (tx, rx) = mpsc::channel();
+    let out = helpers()
+        .parent()
+        .unwrap()
+        .join(format!("fixture-{}", std::process::id()));
+    let file = download(std::env::var("VIDO_FIXTURE").unwrap(), 4, out, &tx).unwrap();
+    let mut complete = false;
+    let mut stages = vec![];
+    for e in rx.try_iter() {
+        match e {
+            Event::Progress(p) => {
+                println!("{}", p.label);
+                complete |= p.fraction == Some(1.);
+            }
+            Event::Stage(s) => stages.push(s),
+            _ => {}
+        }
+    }
+    assert!(file.is_file() && complete);
+    assert_eq!(stages, ["Обрабатываем видео", "Проверяем звук…"]);
 }

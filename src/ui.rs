@@ -686,15 +686,9 @@ impl eframe::App for Vido {
                                         )
                                         .on_hover_text(&self.status);
                                     });
-                                    if let Some(percent) = self
-                                        .status
-                                        .split_once('%')
-                                        .and_then(|(n, _)| n.trim().parse::<f32>().ok())
-                                    {
+                                    if let Some(fraction) = self.jobs.fraction {
                                         ui.add(
-                                            ProgressBar::new(percent / 100.)
-                                                .fill(a)
-                                                .desired_height(5.),
+                                            ProgressBar::new(fraction).fill(a).desired_height(5.),
                                         );
                                     }
                                 }

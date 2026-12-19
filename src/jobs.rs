@@ -61,6 +61,7 @@ fn preview(url: &str) -> Option<String> {
 #[derive(Default)]
 pub struct Manager {
     pub active: Option<Job>,
+    pub fraction: Option<f32>,
     pub failed: Vec<(Job, String, String)>,
     pub paused: Option<Job>,
     pub signal: Signal,
@@ -318,7 +319,7 @@ fn real_controls() {
         for ev in rx {
             if let Event::Progress(s) = ev {
                 if !requested {
-                    println!("action {} {}", action, s);
+                    println!("action {} {}", action, s.label);
                     if action != 0 {
                         signal.store(action, Ordering::Relaxed);
                     }
