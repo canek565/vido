@@ -29,10 +29,14 @@ pub fn stop(child: &mut std::process::Child) -> bool {
         .output()
         .is_ok_and(|o| o.status.success())
 }
-fn preview(url: &str) -> Option<String> {
+use std::time::{Duration, Instant};
+fn preview(url: &str, cancel: &Receiver<()>) -> Option<String> {
+    if cancel.try_recv() != Err(mpsc::TryRecvError::Empty) {
+        return None;
+    }
     let dir = helpers();
     let mut c = command(dir.join("yt-dlp.exe"));
-    let output = c
+    let mut child = c
         .current_dir(&dir)
         .args([
             "--ignore-config",
@@ -53,10 +57,40 @@ fn preview(url: &str) -> Option<String> {
             "--",
             url,
         ])
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
         .ok()?;
-    let title = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    (output.status.success() && !title.is_empty()).then_some(title)
+    let mut stdout = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        use std::io::Read;
+        let mut data = Vec::new();
+        stdout.read_to_end(&mut data).ok()?;
+        Some(data)
+    });
+    let start = Instant::now();
+    let ok = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.success(),
+            Ok(None)
+                if start.elapsed() < Duration::from_secs(25)
+                    && cancel.recv_timeout(Duration::from_millis(100))
+                        == Err(mpsc::RecvTimeoutError::Timeout) =>
+            {
+                continue
+            }
+            _ => {
+                if !stop(&mut child) {
+                    let _ = child.kill();
+                }
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    let data = reader.join().ok()??;
+    let title = String::from_utf8_lossy(&data).trim().to_string();
+    (ok && !title.is_empty()).then_some(title)
 }
 #[derive(Default)]
 pub struct Manager {
@@ -73,7 +107,9 @@ pub struct Manager {
     pub problem: String,
     input: String,
     since: Option<std::time::Instant>,
-    pending: Option<Receiver<(String, Option<String>)>>,
+    pending: Option<(Sender<()>, Receiver<Option<String>>)>,
+    pub auto_preview: bool,
+    cache: VecDeque<(String, String, Instant)>,
     pub details: String,
 }
 impl Manager {
@@ -85,37 +121,77 @@ impl Manager {
         }
     }
 
-    pub fn observe(&mut self, url: &str, ctx: &Context) {
-        if self.input != url {
-            self.input = url.into();
-            self.details.clear();
-            self.since = (url.starts_with("https://") || url.starts_with("http://"))
-                .then(std::time::Instant::now);
+    pub fn configured() -> Self {
+        Self {
+            auto_preview: fs::read(settings().with_file_name("preview.txt"))
+                .map_or(true, |v| v != b"off"),
+            ..Default::default()
         }
-        if let Some((old, data)) = self.pending.as_ref().and_then(|rx| rx.try_recv().ok()) {
+    }
+    pub fn save_preview(&self) -> std::io::Result<()> {
+        let path = settings().with_file_name("preview.txt");
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, if self.auto_preview { "on" } else { "off" })
+    }
+    pub fn observe(&mut self, url: &str, ctx: &Context) {
+        let url = if self.auto_preview && queue::valid(url) {
+            url
+        } else {
+            ""
+        };
+        if !self.auto_preview {
+            self.cache.clear();
+        }
+        if self.input != url {
             self.pending = None;
-            if old == url {
-                self.details = data.unwrap_or_else(|| {
-                    "Предпросмотр недоступен. Можно попробовать скачать.".into()
-                });
+            self.input = url.into();
+            self.cache
+                .retain(|(_, _, t)| t.elapsed() < Duration::from_secs(600));
+
+            self.details = self
+                .cache
+                .iter()
+                .find(|(u, _, _)| u == url)
+                .map(|(_, s, _)| s.clone())
+                .unwrap_or_default();
+            self.since = (!url.is_empty() && self.details.is_empty()).then(Instant::now);
+            ctx.request_repaint();
+        }
+        if let Some((_, rx)) = &self.pending {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => return,
+                r => {
+                    self.pending = None;
+                    self.details = if let Ok(Some(title)) = r {
+                        self.cache
+                            .push_front((url.into(), title.clone(), Instant::now()));
+                        self.cache.truncate(12);
+                        title
+                    } else {
+                        "Предпросмотр недоступен. Можно попробовать скачать.".into()
+                    };
+                    ctx.request_repaint();
+                }
             }
         }
         if let Some(start) = self.since {
-            if start.elapsed().as_millis() < 750 {
-                ctx.request_repaint_after(std::time::Duration::from_millis(760));
-            } else if self.pending.is_none() {
-                self.since = None;
-                self.details = "Получаем название, автора и длительность…".into();
-                let url = self.input.clone();
-                let (tx, rx) = mpsc::channel();
-                self.pending = Some(rx);
-                let ctx = ctx.clone();
-                std::thread::spawn(move || {
-                    let info = preview(&url);
-                    let _ = tx.send((url, info));
-                    ctx.request_repaint();
-                });
+            let wait = Duration::from_millis(750).saturating_sub(start.elapsed());
+            if !wait.is_zero() {
+                ctx.request_repaint_after(wait);
+                return;
             }
+            self.since = None;
+            self.details = "Получаем название, автора и длительность…".into();
+            ctx.request_repaint();
+            let url = url.to_owned();
+            let (tx, rx) = mpsc::channel();
+            let (cancel, signal) = mpsc::channel();
+            self.pending = Some((cancel, rx));
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(preview(&url, &signal));
+                ctx.request_repaint();
+            });
         }
     }
 }
@@ -303,7 +379,8 @@ impl Vido {
 #[ignore]
 fn real_controls() {
     let url = "https://youtu.be/LXb3EKWsInQ";
-    println!("Preview {:?}", preview(url).unwrap());
+    let (_cancel, signal) = mpsc::channel();
+    println!("Preview {:?}", preview(url, &signal).unwrap());
     let out = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("target")
         .join(format!("control-test-{}", std::process::id()));
@@ -362,4 +439,38 @@ fn retry_order_and_settings() {
     manager.retry(None, &mut pending);
     assert!(manager.failed.is_empty());
     assert_eq!(pending, [0, 2, 1, 3].map(|i: usize| jobs[i].clone()));
+}
+
+#[test]
+fn preview_switch() {
+    let ctx = Context::default();
+    let mut m = Manager {
+        auto_preview: true,
+        ..Default::default()
+    };
+    let a = "https://example.org/a";
+    let b = "https://example.org/b";
+    m.observe(a, &ctx);
+    let (cancel, signal) = mpsc::channel();
+    let (tx, rx) = mpsc::channel();
+    m.pending = Some((cancel, rx));
+    tx.send(Some("stale".into())).unwrap();
+    m.observe(b, &ctx);
+    assert!(signal.try_recv().is_err() && m.pending.is_none() && m.details.is_empty());
+    assert_eq!(signal.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+    m.cache
+        .push_back((a.into(), "cached".into(), Instant::now()));
+    m.observe(a, &ctx);
+    assert_eq!(m.details, "cached");
+    assert!(m.since.is_none());
+    m.auto_preview = false;
+    m.observe(a, &ctx);
+    assert!(m.since.is_none() && m.details.is_empty() && m.cache.is_empty());
+}
+#[test]
+#[ignore = "Requires a local HTTP video fixture and packaged yt-dlp"]
+fn fixture_preview() {
+    let (_cancel, rx) = mpsc::channel();
+    let title = preview(&std::env::var("VIDO_FIXTURE").unwrap(), &rx).unwrap();
+    assert!(title.contains("fixture"), "{title}");
 }

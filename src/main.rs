@@ -356,7 +356,7 @@ fn main() -> eframe::Result {
                 .set_pixels_per_point(cc.egui_ctx.pixels_per_point() * 1.05);
             ui::fonts(&cc.egui_ctx);
             let mut app = Vido {
-                jobs: Manager::default(),
+                jobs: Manager::configured(),
                 show_history: false,
                 library: Default::default(),
                 show_themes: false,

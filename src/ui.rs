@@ -330,7 +330,7 @@ impl eframe::App for Vido {
                 self.status = "Сохраняем очередь…".into();
             }
         }
-        self.jobs.observe(self.url.trim(), ctx);
+
         let (_, light, accent, base, surface) = THEMES[self.theme];
         let a = rgb(accent);
         let bg = rgb(base);
@@ -436,7 +436,7 @@ impl eframe::App for Vido {
                         && self.url.is_empty(),
                 );
                 let end = left + width;
-                for (i, label) in ["История", "Темы"].iter().enumerate() {
+                for (i, label) in ["История", "Настройки"].iter().enumerate() {
                     let b = Rect::from_center_size(
                         pos2(screen.right() - 87. - i as f32 * 124., top),
                         vec2(114., 38.),
@@ -469,7 +469,7 @@ impl eframe::App for Vido {
                         b.center() + vec2(11., -1.),
                         Align2::CENTER_CENTER,
                         label,
-                        FontId::proportional(15.),
+                        FontId::proportional(if i == 1 { 13. } else { 15. }),
                         fg,
                     );
                     if res.clicked() {
@@ -720,18 +720,34 @@ impl eframe::App for Vido {
                 self.jobs_window(ctx, width);
                 self.list_window(ctx, width);
                 let mut changed = false;
-                Window::new("Темы оформления")
+                Window::new("Настройки")
                     .open(&mut self.show_themes)
                     .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                     .resizable(false)
                     .collapsible(false)
                     .show(ctx, |ui| {
+                        if ui
+                            .checkbox(&mut self.jobs.auto_preview, "Предпросмотр ссылок")
+                            .on_hover_text(
+                                "Запрашивать название, автора и длительность до скачивания",
+                            )
+                            .changed()
+                        {
+                            if let Err(e) = self.jobs.save_preview() {
+                                self.error = format!("Не удалось сохранить настройку. {e}");
+                            }
+                        }
+                        ui.separator();
+                        ui.strong("Темы оформления");
                         changed = theme_picker(ui, &mut self.theme);
                     });
                 if changed {
                     self.persist();
                     ctx.request_repaint();
                 }
+                let closing = ctx.input(|i| i.viewport().close_requested()) || self.jobs.closing;
+                self.jobs
+                    .observe(if closing { "" } else { self.url.trim() }, ctx);
                 let mut hist = self.show_history;
                 Window::new("История загрузок")
                     .open(&mut hist)
