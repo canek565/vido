@@ -51,6 +51,7 @@ fn command(path: PathBuf) -> Command {
     c
 }
 mod jobs;
+mod queue;
 use jobs::*;
 use std::sync::atomic::Ordering;
 enum Event {
@@ -239,12 +240,14 @@ impl Vido {
                         } else {
                             self.jobs.active = None;
                             self.status = "Загрузка отменена".into();
+                            self.save_queue();
                         }
                     }
                     Event::Progress(s) => self.status = s,
                     Event::Done(r) => {
                         self.jobs.active = None;
                         self.rx = None;
+                        self.save_queue();
                         match r {
                             Ok(p) => {
                                 self.status = "Готово • Файл сохранён".into();
@@ -262,7 +265,7 @@ impl Vido {
                 }
             }
         }
-        if self.rx.is_none() && self.jobs.paused.is_none() {
+        if !self.jobs.closing && self.rx.is_none() && self.jobs.paused.is_none() {
             if let Some((url, q, out)) = self.queue.pop_front() {
                 let (tx, rx) = mpsc::channel();
                 self.rx = Some(rx);
@@ -314,7 +317,7 @@ fn main() -> eframe::Result {
             cc.egui_ctx
                 .set_pixels_per_point(cc.egui_ctx.pixels_per_point() * 1.05);
             ui::fonts(&cc.egui_ctx);
-            Ok(Box::new(Vido {
+            let mut app = Vido {
                 jobs: Manager::default(),
                 show_history: false,
                 show_themes: false,
@@ -328,7 +331,9 @@ fn main() -> eframe::Result {
                 rx: None,
                 status: String::new(),
                 error: String::new(),
-            }))
+            };
+            app.restore_queue();
+            Ok(Box::new(app))
         }),
     )
 }

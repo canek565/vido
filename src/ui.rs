@@ -313,7 +313,23 @@ impl eframe::App for Vido {
         }
     }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        if ctx.input(|i| i.viewport().close_requested()) && self.rx.is_some() {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.jobs.closing = true;
+            let _ = self
+                .jobs
+                .signal
+                .compare_exchange(0, 1, Ordering::Relaxed, Ordering::Relaxed);
+        }
         self.tick(ctx);
+        if self.jobs.closing {
+            if self.rx.is_none() {
+                self.save_queue();
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            } else {
+                self.status = "Сохраняем очередь…".into();
+            }
+        }
         self.jobs.observe(self.url.trim(), ctx);
         let (_, light, accent, base, surface) = THEMES[self.theme];
         let a = rgb(accent);
@@ -357,136 +373,479 @@ impl eframe::App for Vido {
             w.fg_stroke.color = fg;
         }
         ctx.set_visuals(v);
-        CentralPanel::default().frame(Frame::new().fill(bg)).show(ctx,|ui|{
- let screen=ui.max_rect();let width=(screen.width()-64.).min(738.);
- let left=screen.center().x-width/2.;
- let p=ui.painter().clone();
- let compact=screen.height()<640.||self.rx.is_some()||self.jobs.paused.is_some();
- let shift=((screen.height()-670.)*0.28).clamp(0.,105.);
- let time=ctx.input(|i|i.time) as f32;
- scene(&p,screen.translate(vec2(0.,shift)),bg,a,compact,time);
- if ctx.input(|i|i.focused){ctx.request_repaint_after(std::time::Duration::from_millis(48));}
- let top=screen.top()+35.;
- let logo=pos2(screen.left()+29.,top-14.);
- for (points,color) in [(vec![(0.,0.),(11.,0.),(19.,17.),(27.,0.),(37.,0.),(24.,28.),(14.,28.)],mix(a,fg,0.13)),(vec![(14.,0.),(24.,0.),(19.,10.)],hi)]{
- let verts:Vec<_>=points.into_iter().map(|(x,y)|logo+vec2(x,y)).collect();
- if verts.len()==3{p.add(Shape::convex_polygon(verts,color,Stroke::NONE));}else{
- for indices in [[0,1,2,6],[2,3,4,5],[2,5,6,2]]{p.add(Shape::convex_polygon(indices.iter().map(|i|verts[*i]).collect(),color,Stroke::NONE));}
- }}
- p.text(logo+vec2(44.,12.),Align2::LEFT_CENTER,"Vido",bold(26.),fg);
- self.updates.draw(ui,Rect::from_min_size(pos2(logo.x+110.,top-14.),vec2(128.,28.)),sub,self.rx.is_none()&&self.jobs.paused.is_none()&&self.queue.is_empty()&&self.url.is_empty());
- let end=left+width;
- for (i,label) in ["История","Темы"].iter().enumerate(){
- let b=Rect::from_center_size(pos2(screen.right()-87.-i as f32*124.,top),vec2(114.,38.));
- let res=ui.interact(b,Id::new(("top",i)),Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
- p.rect_filled(b,13,if res.hovered(){mix(panel,a,0.18)}else{panel});
- p.rect_stroke(b,13,Stroke::new(1.0f32,line),StrokeKind::Inside);
- let mid=b.left_center()+vec2(25.,0.);
- if i==0{p.circle_stroke(mid,8.,Stroke::new(1.6_f32,hi));p.add(Shape::line(vec![mid-vec2(0.,5.),mid,mid+vec2(4.,2.)],Stroke::new(1.6_f32,hi)));}
- else{p.circle_filled(mid,9.,hi);p.circle_filled(mid+vec2(3.,-2.),6.5,panel);}
- p.text(b.center()+vec2(11.,-1.),Align2::CENTER_CENTER,label,FontId::proportional(15.),fg);
- if res.clicked(){if i==0{self.show_themes=false;self.show_history=true}else{self.show_history=false;self.show_themes=true}}
- }
- let y=screen.top()+shift+if compact{177.}else{232.};
- let size=(width*0.071).clamp(30.,47.);
- let mut job=text::LayoutJob::default();
- for (s,col) in [("Скачать ",fg),("видео",hi),(" по ссылке",fg)]{
- job.append(s,0.,TextFormat{font_id:bold(size),color:col,extra_letter_spacing:-1.25,..Default::default()});
- }
- let title=p.layout_job(job);
- p.galley(pos2(screen.center().x-title.size().x/2.,y-title.size().y/2.),title,fg);
- p.text(pos2(screen.center().x,y+if compact{38.}else{47.}),Align2::CENTER_CENTER,"Вставьте ссылку, выберите качество и скачайте видео",FontId::proportional(if compact{15.}else{17.}),sub);
- let form_y=y+if compact{65.}else{84.};
- ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_max(pos2(left,form_y),pos2(end,screen.bottom()-8.))),|ui|{
- ui.spacing_mut().item_spacing=vec2(12.,12.);
- ui.style_mut().override_font_id=Some(FontId::proportional(15.));
- Frame::new().fill(panel).corner_radius(20).stroke(Stroke::new(1.0f32,line)).inner_margin(18).show(ui,|ui|{
- ui.set_width(width-38.);
- let mut enter=false;
- Frame::new().fill(field).corner_radius(12).stroke(Stroke::new(1.0f32,line)).inner_margin(7).show(ui,|ui|{
- ui.horizontal(|ui|{
- let (link,_)=ui.allocate_exact_size(vec2(23.,38.),Sense::hover());let d=vec2(3.5,-3.5);for pt in [link.center()-d,link.center()+d]{p.circle_stroke(pt,5.8,Stroke::new(1.55_f32,sub));}p.line_segment([link.center()-d,link.center()+d],Stroke::new(1.7_f32,sub));
- let res=ui.add_sized([ui.available_width()-120.,38.],TextEdit::singleline(&mut self.url).frame(false).vertical_align(Align::Center).hint_text(RichText::new("Вставьте ссылку на видео").color(sub)).font(FontId::proportional(16.)));
- enter=res.lost_focus()&&ui.input(|i|i.key_pressed(Key::Enter));
- if ui.add_sized([108.,38.],Button::new(RichText::new("Вставить").color(hi).font(bold(14.))).fill(mix(panel,a,0.16)).stroke(Stroke::NONE)).clicked(){
- if let Ok(s)=arboard::Clipboard::new().and_then(|mut b|b.get_text()){self.url=s.trim().into();res.request_focus();}
- }
- });
- });
- ui.horizontal(|ui|{
- ui.spacing_mut().interact_size.y=48.;ui.spacing_mut().button_padding.x=16.;
- let before=self.q;
- ComboBox::from_id_salt("quality").width((width*0.34).max(195.)).selected_text(QUAL[self.q]).show_ui(ui,|ui|{
- ui.spacing_mut().interact_size.y=29.;for(i,s)in QUAL.iter().enumerate(){ui.selectable_value(&mut self.q,i,*s);}
- });
- if self.q!=before{self.persist();}
- let label=if self.rx.is_some()||self.jobs.paused.is_some(){"Добавить в очередь"}else if self.q==8{"Скачать MP3"}else{"Скачать видео"};
- let (r,b)=ui.allocate_exact_size(vec2(ui.available_width(),48.),Sense::click());
- let b=b.on_hover_cursor(CursorIcon::PointingHand);
- let t=ctx.animate_bool(b.id,b.hovered());
- gradient(&p,r,13.,0.,mix(a,Color32::WHITE,0.17+t*0.11),mix(a,Color32::BLACK,0.13-t*0.12));
- let title=p.layout_no_wrap(label.into(),bold(17.),Color32::WHITE);
- arrow(&p,r.center()-vec2(title.size().x/2.+6.,0.),Color32::WHITE);
- p.galley(r.center()-title.size()/2.+vec2(14.,-1.),title,Color32::WHITE);
- if b.clicked()||enter{
- let url=self.url.trim();
- if url.starts_with("https://")||url.starts_with("http://"){self.queue.push_back((url.into(),self.q,self.destination.clone()));self.url.clear();self.error.clear();self.persist();ctx.request_repaint();}
- else{self.error="Вставьте ссылку, которая начинается с https:// или http://".into();}
- }
- });
- self.destination_row(ui,hi,sub);
- if !self.url.is_empty()&&!self.jobs.details.is_empty(){ui.add(Label::new(RichText::new(&self.jobs.details).color(hi)).truncate()).on_hover_text(&self.jobs.details);}
- self.controls(ui,hi);
- if !self.error.is_empty(){ui.add(Label::new(RichText::new(&self.error).color(if light{rgb(0xb1214a)}else{rgb(0xff93aa)})).truncate()).on_hover_text(&self.error);}
- else if !self.status.is_empty(){
- ui.horizontal(|ui|{if self.rx.is_some(){ui.spinner();}ui.add(Label::new(RichText::new(&self.status).color(sub)).truncate()).on_hover_text(&self.status);});
- if let Some(percent)=self.status.split_once('%').and_then(|(n,_)|n.trim().parse::<f32>().ok()){ui.add(ProgressBar::new(percent/100.).fill(a).desired_height(5.));}
- }
- });
- if self.rx.is_none()&&self.jobs.paused.is_none()&&self.jobs.details.is_empty(){ ui.add_space(if compact{0.}else{9.});
- ui.vertical_centered(|ui|{
- ui.label(RichText::new("До 8K     •     Без регистрации     •     Видео и MP3").color(hi).font(bold(14.)));
- ui.label(RichText::new("YouTube  ·  TikTok  ·  Instagram  ·  Reddit  ·  и другие").color(sub).size(14.));
-
- });}
- });
- self.jobs_window(ctx,width);
- let mut changed=false;
- Window::new("Темы оформления").open(&mut self.show_themes).anchor(Align2::CENTER_CENTER,Vec2::ZERO).resizable(false).collapsible(false).show(ctx,|ui|{
- changed=theme_picker(ui,&mut self.theme);
- });
- if changed{self.persist();ctx.request_repaint();}
- let mut hist=self.show_history;
- Window::new("История загрузок").open(&mut hist).anchor(Align2::CENTER_CENTER,Vec2::ZERO).resizable(false).collapsible(false).show(ctx,|ui|{
- ui.set_width(width-40.);
- ui.spacing_mut().item_spacing=vec2(10.,10.);
- ui.horizontal(|ui|{
-
- if !self.history.is_empty(){
- ui.label(RichText::new(format!("Файлов: {}",self.history.len())).color(hi));
- ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.add(Button::new(RichText::new("Очистить список").color(sub)).frame(false)).clicked(){self.history.clear();self.persist();}});
- }
- });
- if self.history.is_empty(){
- let (r,_)=ui.allocate_exact_size(vec2(width-40.,145.),Sense::hover());
- let p=ui.painter();let c=r.center();if r.height()>100.{
- p.circle_filled(c-vec2(0.,22.),25.,mix(bg,a,0.15));
- p.circle_stroke(c-vec2(0.,22.),11.,Stroke::new(1.7_f32,hi));
- p.add(Shape::line(vec![c+vec2(0.,-29.),c+vec2(0.,-22.),c+vec2(5.,-19.)],Stroke::new(1.7_f32,hi)));
- }
- p.text(c+vec2(0.,if r.height()>100.{24.}else{0.}),Align2::CENTER_CENTER,"Здесь появятся скачанные файлы",FontId::proportional(15.),sub);
- }
- ScrollArea::vertical().max_height(screen.height()*0.56).show(ui,|ui|{for path in &self.history{
- Frame::new().fill(panel).corner_radius(13).inner_margin(12).show(ui,|ui|{ui.horizontal(|ui|{
- let p=ui.painter().clone();let ext=path.extension().unwrap_or_default().to_string_lossy().to_uppercase();
- let (r,_)=ui.allocate_exact_size(vec2(52.,34.),Sense::hover());
- p.rect_filled(r,8,mix(panel,a,0.16));p.text(r.center(),Align2::CENTER_CENTER,ext,bold(12.),hi);
- let name=path.file_stem().unwrap_or_default().to_string_lossy();
- ui.add_sized([ui.available_width()-108.,34.],Label::new(name.as_ref()).truncate()).on_hover_text(name.as_ref());
- if ui.add_sized([96.,34.],Button::new("Показать")).clicked(){let _=Command::new("explorer.exe").arg("/select,").arg(path).spawn();}
- });});
- }});
- });
- self.show_history=hist;  });
+        CentralPanel::default()
+            .frame(Frame::new().fill(bg))
+            .show(ctx, |ui| {
+                let screen = ui.max_rect();
+                let width = (screen.width() - 64.).min(738.);
+                let left = screen.center().x - width / 2.;
+                let p = ui.painter().clone();
+                let compact =
+                    screen.height() < 640. || self.rx.is_some() || self.jobs.paused.is_some();
+                let shift = ((screen.height() - 670.) * 0.28).clamp(0., 105.);
+                let time = ctx.input(|i| i.time) as f32;
+                scene(&p, screen.translate(vec2(0., shift)), bg, a, compact, time);
+                if ctx.input(|i| i.focused) {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(48));
+                }
+                let top = screen.top() + 35.;
+                let logo = pos2(screen.left() + 29., top - 14.);
+                for (points, color) in [
+                    (
+                        vec![
+                            (0., 0.),
+                            (11., 0.),
+                            (19., 17.),
+                            (27., 0.),
+                            (37., 0.),
+                            (24., 28.),
+                            (14., 28.),
+                        ],
+                        mix(a, fg, 0.13),
+                    ),
+                    (vec![(14., 0.), (24., 0.), (19., 10.)], hi),
+                ] {
+                    let verts: Vec<_> =
+                        points.into_iter().map(|(x, y)| logo + vec2(x, y)).collect();
+                    if verts.len() == 3 {
+                        p.add(Shape::convex_polygon(verts, color, Stroke::NONE));
+                    } else {
+                        for indices in [[0, 1, 2, 6], [2, 3, 4, 5], [2, 5, 6, 2]] {
+                            p.add(Shape::convex_polygon(
+                                indices.iter().map(|i| verts[*i]).collect(),
+                                color,
+                                Stroke::NONE,
+                            ));
+                        }
+                    }
+                }
+                p.text(
+                    logo + vec2(44., 12.),
+                    Align2::LEFT_CENTER,
+                    "Vido",
+                    bold(26.),
+                    fg,
+                );
+                self.updates.draw(
+                    ui,
+                    Rect::from_min_size(pos2(logo.x + 110., top - 14.), vec2(128., 28.)),
+                    sub,
+                    self.rx.is_none()
+                        && self.jobs.paused.is_none()
+                        && self.queue.is_empty()
+                        && self.url.is_empty(),
+                );
+                let end = left + width;
+                for (i, label) in ["История", "Темы"].iter().enumerate() {
+                    let b = Rect::from_center_size(
+                        pos2(screen.right() - 87. - i as f32 * 124., top),
+                        vec2(114., 38.),
+                    );
+                    let res = ui
+                        .interact(b, Id::new(("top", i)), Sense::click())
+                        .on_hover_cursor(CursorIcon::PointingHand);
+                    p.rect_filled(
+                        b,
+                        13,
+                        if res.hovered() {
+                            mix(panel, a, 0.18)
+                        } else {
+                            panel
+                        },
+                    );
+                    p.rect_stroke(b, 13, Stroke::new(1.0f32, line), StrokeKind::Inside);
+                    let mid = b.left_center() + vec2(25., 0.);
+                    if i == 0 {
+                        p.circle_stroke(mid, 8., Stroke::new(1.6_f32, hi));
+                        p.add(Shape::line(
+                            vec![mid - vec2(0., 5.), mid, mid + vec2(4., 2.)],
+                            Stroke::new(1.6_f32, hi),
+                        ));
+                    } else {
+                        p.circle_filled(mid, 9., hi);
+                        p.circle_filled(mid + vec2(3., -2.), 6.5, panel);
+                    }
+                    p.text(
+                        b.center() + vec2(11., -1.),
+                        Align2::CENTER_CENTER,
+                        label,
+                        FontId::proportional(15.),
+                        fg,
+                    );
+                    if res.clicked() {
+                        if i == 0 {
+                            self.show_themes = false;
+                            self.show_history = true
+                        } else {
+                            self.show_history = false;
+                            self.show_themes = true
+                        }
+                    }
+                }
+                let y = screen.top() + shift + if compact { 177. } else { 232. };
+                let size = (width * 0.071).clamp(30., 47.);
+                let mut job = text::LayoutJob::default();
+                for (s, col) in [("Скачать ", fg), ("видео", hi), (" по ссылке", fg)]
+                {
+                    job.append(
+                        s,
+                        0.,
+                        TextFormat {
+                            font_id: bold(size),
+                            color: col,
+                            extra_letter_spacing: -1.25,
+                            ..Default::default()
+                        },
+                    );
+                }
+                let title = p.layout_job(job);
+                p.galley(
+                    pos2(
+                        screen.center().x - title.size().x / 2.,
+                        y - title.size().y / 2.,
+                    ),
+                    title,
+                    fg,
+                );
+                p.text(
+                    pos2(screen.center().x, y + if compact { 38. } else { 47. }),
+                    Align2::CENTER_CENTER,
+                    "Вставьте ссылку, выберите качество и скачайте видео",
+                    FontId::proportional(if compact { 15. } else { 17. }),
+                    sub,
+                );
+                let form_y = y + if compact { 65. } else { 84. };
+                ui.scope_builder(
+                    UiBuilder::new().max_rect(Rect::from_min_max(
+                        pos2(left, form_y),
+                        pos2(end, screen.bottom() - 8.),
+                    )),
+                    |ui| {
+                        ui.spacing_mut().item_spacing = vec2(12., 12.);
+                        ui.style_mut().override_font_id = Some(FontId::proportional(15.));
+                        Frame::new()
+                            .fill(panel)
+                            .corner_radius(20)
+                            .stroke(Stroke::new(1.0f32, line))
+                            .inner_margin(18)
+                            .show(ui, |ui| {
+                                ui.set_width(width - 38.);
+                                let mut enter = false;
+                                Frame::new()
+                                    .fill(field)
+                                    .corner_radius(12)
+                                    .stroke(Stroke::new(1.0f32, line))
+                                    .inner_margin(7)
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            let (link, _) = ui.allocate_exact_size(
+                                                vec2(23., 38.),
+                                                Sense::hover(),
+                                            );
+                                            let d = vec2(3.5, -3.5);
+                                            for pt in [link.center() - d, link.center() + d] {
+                                                p.circle_stroke(
+                                                    pt,
+                                                    5.8,
+                                                    Stroke::new(1.55_f32, sub),
+                                                );
+                                            }
+                                            p.line_segment(
+                                                [link.center() - d, link.center() + d],
+                                                Stroke::new(1.7_f32, sub),
+                                            );
+                                            let res = ui.add_sized(
+                                                [ui.available_width() - 228., 38.],
+                                                TextEdit::singleline(&mut self.url)
+                                                    .frame(false)
+                                                    .vertical_align(Align::Center)
+                                                    .hint_text(
+                                                        RichText::new("Вставьте ссылку на видео")
+                                                            .color(sub),
+                                                    )
+                                                    .font(FontId::proportional(16.)),
+                                            );
+                                            enter = res.lost_focus()
+                                                && ui.input(|i| i.key_pressed(Key::Enter));
+                                            if ui
+                                                .add_sized([96., 38.], Button::new("Список"))
+                                                .on_hover_text("Добавить несколько ссылок")
+                                                .clicked()
+                                            {
+                                                self.jobs.list = true;
+                                                self.jobs.problem.clear();
+                                            }
+                                            if ui
+                                                .add_sized(
+                                                    [108., 38.],
+                                                    Button::new(
+                                                        RichText::new("Вставить")
+                                                            .color(hi)
+                                                            .font(bold(14.)),
+                                                    )
+                                                    .fill(mix(panel, a, 0.16))
+                                                    .stroke(Stroke::NONE),
+                                                )
+                                                .clicked()
+                                            {
+                                                if let Ok(s) = arboard::Clipboard::new()
+                                                    .and_then(|mut b| b.get_text())
+                                                {
+                                                    if s.trim().lines().count() > 1 {
+                                                        self.jobs.draft = s;
+                                                        self.jobs.list = true;
+                                                        self.jobs.problem.clear();
+                                                    } else {
+                                                        self.url = s.trim().into();
+                                                        res.request_focus();
+                                                    }
+                                                }
+                                            }
+                                        });
+                                    });
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().interact_size.y = 48.;
+                                    ui.spacing_mut().button_padding.x = 16.;
+                                    let before = self.q;
+                                    ComboBox::from_id_salt("quality")
+                                        .width((width * 0.34).max(195.))
+                                        .selected_text(QUAL[self.q])
+                                        .show_ui(ui, |ui| {
+                                            ui.spacing_mut().interact_size.y = 29.;
+                                            for (i, s) in QUAL.iter().enumerate() {
+                                                ui.selectable_value(&mut self.q, i, *s);
+                                            }
+                                        });
+                                    if self.q != before {
+                                        self.persist();
+                                    }
+                                    let label = if self.rx.is_some() || self.jobs.paused.is_some() {
+                                        "Добавить в очередь"
+                                    } else if self.q == 8 {
+                                        "Скачать MP3"
+                                    } else {
+                                        "Скачать видео"
+                                    };
+                                    let (r, b) = ui.allocate_exact_size(
+                                        vec2(ui.available_width(), 48.),
+                                        Sense::click(),
+                                    );
+                                    let b = b.on_hover_cursor(CursorIcon::PointingHand);
+                                    let t = ctx.animate_bool(b.id, b.hovered());
+                                    gradient(
+                                        &p,
+                                        r,
+                                        13.,
+                                        0.,
+                                        mix(a, Color32::WHITE, 0.17 + t * 0.11),
+                                        mix(a, Color32::BLACK, 0.13 - t * 0.12),
+                                    );
+                                    let title =
+                                        p.layout_no_wrap(label.into(), bold(17.), Color32::WHITE);
+                                    arrow(
+                                        &p,
+                                        r.center() - vec2(title.size().x / 2. + 6., 0.),
+                                        Color32::WHITE,
+                                    );
+                                    p.galley(
+                                        r.center() - title.size() / 2. + vec2(14., -1.),
+                                        title,
+                                        Color32::WHITE,
+                                    );
+                                    if b.clicked() || enter {
+                                        self.enqueue(ctx);
+                                    }
+                                });
+                                self.destination_row(ui, hi, sub);
+                                if !self.url.is_empty() && !self.jobs.details.is_empty() {
+                                    ui.add(
+                                        Label::new(RichText::new(&self.jobs.details).color(hi))
+                                            .truncate(),
+                                    )
+                                    .on_hover_text(&self.jobs.details);
+                                }
+                                self.controls(ui, hi);
+                                if !self.error.is_empty() {
+                                    ui.add(
+                                        Label::new(RichText::new(&self.error).color(if light {
+                                            rgb(0xb1214a)
+                                        } else {
+                                            rgb(0xff93aa)
+                                        }))
+                                        .truncate(),
+                                    )
+                                    .on_hover_text(&self.error);
+                                } else if !self.status.is_empty() {
+                                    ui.horizontal(|ui| {
+                                        if self.rx.is_some() {
+                                            ui.spinner();
+                                        }
+                                        ui.add(
+                                            Label::new(RichText::new(&self.status).color(sub))
+                                                .truncate(),
+                                        )
+                                        .on_hover_text(&self.status);
+                                    });
+                                    if let Some(percent) = self
+                                        .status
+                                        .split_once('%')
+                                        .and_then(|(n, _)| n.trim().parse::<f32>().ok())
+                                    {
+                                        ui.add(
+                                            ProgressBar::new(percent / 100.)
+                                                .fill(a)
+                                                .desired_height(5.),
+                                        );
+                                    }
+                                }
+                            });
+                        if self.rx.is_none()
+                            && self.jobs.paused.is_none()
+                            && self.jobs.details.is_empty()
+                        {
+                            ui.add_space(if compact { 0. } else { 9. });
+                            ui.vertical_centered(|ui| {
+                                ui.label(
+                                    RichText::new(
+                                        "До 8K     •     Без регистрации     •     Видео и MP3",
+                                    )
+                                    .color(hi)
+                                    .font(bold(14.)),
+                                );
+                                ui.label(
+                                    RichText::new(
+                                        "YouTube  ·  TikTok  ·  Instagram  ·  Reddit  ·  и другие",
+                                    )
+                                    .color(sub)
+                                    .size(14.),
+                                );
+                            });
+                        }
+                    },
+                );
+                self.jobs_window(ctx, width);
+                self.list_window(ctx, width);
+                let mut changed = false;
+                Window::new("Темы оформления")
+                    .open(&mut self.show_themes)
+                    .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                    .resizable(false)
+                    .collapsible(false)
+                    .show(ctx, |ui| {
+                        changed = theme_picker(ui, &mut self.theme);
+                    });
+                if changed {
+                    self.persist();
+                    ctx.request_repaint();
+                }
+                let mut hist = self.show_history;
+                Window::new("История загрузок")
+                    .open(&mut hist)
+                    .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+                    .resizable(false)
+                    .collapsible(false)
+                    .show(ctx, |ui| {
+                        ui.set_width(width - 40.);
+                        ui.spacing_mut().item_spacing = vec2(10., 10.);
+                        ui.horizontal(|ui| {
+                            if !self.history.is_empty() {
+                                ui.label(
+                                    RichText::new(format!("Файлов: {}", self.history.len()))
+                                        .color(hi),
+                                );
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if ui
+                                        .add(
+                                            Button::new(
+                                                RichText::new("Очистить список").color(sub),
+                                            )
+                                            .frame(false),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.history.clear();
+                                        self.persist();
+                                    }
+                                });
+                            }
+                        });
+                        if self.history.is_empty() {
+                            let (r, _) =
+                                ui.allocate_exact_size(vec2(width - 40., 145.), Sense::hover());
+                            let p = ui.painter();
+                            let c = r.center();
+                            if r.height() > 100. {
+                                p.circle_filled(c - vec2(0., 22.), 25., mix(bg, a, 0.15));
+                                p.circle_stroke(c - vec2(0., 22.), 11., Stroke::new(1.7_f32, hi));
+                                p.add(Shape::line(
+                                    vec![
+                                        c + vec2(0., -29.),
+                                        c + vec2(0., -22.),
+                                        c + vec2(5., -19.),
+                                    ],
+                                    Stroke::new(1.7_f32, hi),
+                                ));
+                            }
+                            p.text(
+                                c + vec2(0., if r.height() > 100. { 24. } else { 0. }),
+                                Align2::CENTER_CENTER,
+                                "Здесь появятся скачанные файлы",
+                                FontId::proportional(15.),
+                                sub,
+                            );
+                        }
+                        ScrollArea::vertical()
+                            .max_height(screen.height() * 0.56)
+                            .show(ui, |ui| {
+                                for path in &self.history {
+                                    Frame::new()
+                                        .fill(panel)
+                                        .corner_radius(13)
+                                        .inner_margin(12)
+                                        .show(ui, |ui| {
+                                            ui.horizontal(|ui| {
+                                                let p = ui.painter().clone();
+                                                let ext = path
+                                                    .extension()
+                                                    .unwrap_or_default()
+                                                    .to_string_lossy()
+                                                    .to_uppercase();
+                                                let (r, _) = ui.allocate_exact_size(
+                                                    vec2(52., 34.),
+                                                    Sense::hover(),
+                                                );
+                                                p.rect_filled(r, 8, mix(panel, a, 0.16));
+                                                p.text(
+                                                    r.center(),
+                                                    Align2::CENTER_CENTER,
+                                                    ext,
+                                                    bold(12.),
+                                                    hi,
+                                                );
+                                                let name = path
+                                                    .file_stem()
+                                                    .unwrap_or_default()
+                                                    .to_string_lossy();
+                                                ui.add_sized(
+                                                    [ui.available_width() - 108., 34.],
+                                                    Label::new(name.as_ref()).truncate(),
+                                                )
+                                                .on_hover_text(name.as_ref());
+                                                if ui
+                                                    .add_sized([96., 34.], Button::new("Показать"))
+                                                    .clicked()
+                                                {
+                                                    let _ = Command::new("explorer.exe")
+                                                        .arg("/select,")
+                                                        .arg(path)
+                                                        .spawn();
+                                                }
+                                            });
+                                        });
+                                }
+                            });
+                    });
+                self.show_history = hist;
+            });
     }
 }

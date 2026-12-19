@@ -65,6 +65,10 @@ pub struct Manager {
     pub signal: Signal,
     pub title: String,
     pub show: bool,
+    pub closing: bool,
+    pub list: bool,
+    pub draft: String,
+    pub problem: String,
     input: String,
     since: Option<std::time::Instant>,
     pending: Option<Receiver<(String, Option<String>)>>,
@@ -121,6 +125,7 @@ impl Vido {
                 if ui.button("Отменить").clicked() {
                     self.jobs.paused = None;
                     self.status = "Отменено".into();
+                    self.save_queue();
                     ui.ctx().request_repaint();
                 }
             } else if self.rx.is_some() {
@@ -143,6 +148,7 @@ impl Vido {
     }
     pub fn jobs_window(&mut self, ctx: &Context, width: f32) {
         let mut remove = None;
+        let mut next = None;
         Window::new("Очередь загрузок")
             .open(&mut self.jobs.show)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -180,7 +186,7 @@ impl Vido {
                     for (i, (url, q, path)) in self.queue.iter().enumerate() {
                         ui.horizontal(|ui| {
                             ui.add_sized(
-                                [ui.available_width() - 100., 36.],
+                                [ui.available_width() - 210., 36.],
                                 Label::new(format!("{}. {}  •  {}", i + 1, QUAL[*q], url))
                                     .truncate(),
                             )
@@ -189,6 +195,9 @@ impl Vido {
                                 url,
                                 path.display()
                             ));
+                            if ui.add_enabled(i > 0, Button::new("Следующим")).clicked() {
+                                next = Some(i);
+                            }
                             if ui.button("Убрать").clicked() {
                                 remove = Some(i);
                             }
@@ -196,8 +205,15 @@ impl Vido {
                     }
                 });
             });
+        if let Some(i) = next {
+            if let Some(job) = self.queue.remove(i) {
+                self.queue.push_front(job);
+                self.save_queue();
+            }
+        }
         if let Some(i) = remove {
             self.queue.remove(i);
+            self.save_queue();
         }
     }
 }
