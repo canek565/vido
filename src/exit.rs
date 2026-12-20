@@ -78,9 +78,10 @@ impl Manager {
             }
             if risk.draft > 0 {
                 ui.label(format!(
-                    "Черновик списка ссылок будет удалён (строк — {}).",
+                    "После выхода черновик закроется. Строк в нём — {}.",
                     risk.draft
                 ));
+                self.save_draft_button(ui);
             }
             if !risk.any() {
                 ui.label("Все временные задачи завершены.");

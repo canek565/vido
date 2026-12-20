@@ -56,6 +56,7 @@ pub(crate) fn read(path: &Path) -> Result<String, &'static str> {
 }
 #[derive(Default)]
 pub struct Import {
+    saved: Option<(Id, Result<(), String>)>,
     pending: Option<Receiver<Result<String, &'static str>>>,
     error: Option<&'static str>,
 }
@@ -121,6 +122,47 @@ impl Manager {
         }
         self.import.error = Some("Перетащите один TXT-файл со ссылками.");
     }
+    pub fn save_draft_button(&mut self, ui: &mut Ui) {
+        let stamp = Id::new(&self.draft);
+        if self
+            .import
+            .saved
+            .as_ref()
+            .is_some_and(|(id, _)| *id != stamp)
+        {
+            self.import.saved = None;
+        }
+        if ui
+            .add_enabled(
+                !self.import.busy() && !self.draft.trim().is_empty(),
+                Button::new("Сохранить черновик в TXT"),
+            )
+            .on_hover_text(
+                "Записать весь текст в выбранный файл, включая повторы и строки с ошибками",
+            )
+            .clicked()
+        {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Текстовый файл", &["txt"])
+                .set_file_name("Vido-draft.txt")
+                .save_file()
+            {
+                let result = export::save(&path, &self.draft)
+                    .map_err(|e| format!("Не удалось сохранить TXT. {e}"));
+                self.import.saved = Some((stamp, result));
+            }
+        }
+        if let Some((_, result)) = &self.import.saved {
+            match result {
+                Ok(()) => {
+                    ui.weak("Копия сохранена в TXT");
+                }
+                Err(msg) => {
+                    ui.colored_label(ui.visuals().error_fg_color, msg);
+                }
+            }
+        }
+    }
     pub fn import_bar(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
             if self.import.busy() {
@@ -138,9 +180,10 @@ impl Manager {
                         self.import.start(ui.ctx(), path);
                     }
                 }
-                ui.weak("Или перетащите TXT в окно. По одной ссылке на строку.");
+                self.save_draft_button(ui);
             }
         });
+        ui.weak("Можно перетащить TXT в окно. По одной ссылке на строку.");
         if let Some(msg) = self.import.error {
             ui.colored_label(ui.visuals().error_fg_color, msg);
         }
@@ -188,4 +231,18 @@ fn drop_keeps_draft() {
     fs::remove_file(path).unwrap();
     assert!(m.list && !m.import.busy() && m.active.is_none());
     assert_eq!(m.draft, "https://example.org/old\nhttps://example.org/new");
+}
+
+#[test]
+fn draft_txt_roundtrip() {
+    let dir = std::env::temp_dir().join(format!("vido-draft-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("черновик.txt");
+    let draft = "https://example.org/ролик\nошибка в ссылке\nhttps://example.org/ролик";
+    export::save(&path, draft).unwrap();
+    assert_eq!(read(&path).unwrap(), draft);
+    assert!(export::save(&path, &"a".repeat(LIMIT + 1)).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), draft);
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
 }

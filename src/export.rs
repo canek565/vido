@@ -27,7 +27,7 @@ impl<'a> Selection<'a> {
 }
 
 // Write beside the destination so a failed write leaves any existing file intact.
-fn save(path: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn save(path: &Path, text: &str) -> std::io::Result<()> {
     if !path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("txt"))
@@ -41,7 +41,7 @@ fn save(path: &Path, text: &str) -> std::io::Result<()> {
     if text.len() > import::LIMIT {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "Список больше 1 МиБ. Сузьте выбор фильтрами.",
+            "Список больше 1 МиБ. Сократите список.",
         ));
     }
     let temp = path.with_extension(format!("{}.tmp", std::process::id()));
