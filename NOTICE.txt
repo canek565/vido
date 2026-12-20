@@ -1,4 +1,4 @@
-Vido 1.10.18 - canek565
+Vido 1.10.19 - canek565
 This application invokes the following independent programs:
 yt-dlp https://github.com/yt-dlp/yt-dlp (see https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE)
 FFmpeg https://ffmpeg.org/ (https://ffmpeg.org/legal.html)

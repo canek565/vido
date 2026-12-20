@@ -98,6 +98,14 @@ fn key(job: &Job) -> (String, usize, PathBuf) {
         job.2.clone(),
     )
 }
+fn split_draft(input: &str) -> (String, String) {
+    let (links, errors): (Vec<_>, Vec<_>) = input
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .partition(|line| valid(line.trim()));
+    (links.join("\n"), errors.join("\n"))
+}
+
 fn batch(
     input: &str,
     q: usize,
@@ -191,6 +199,7 @@ impl Vido {
     pub fn list_window(&mut self, ctx: &Context, width: f32) {
         let mut open = self.jobs.list;
         let mut submit = false;
+        let mut partial = None;
         Window::new("Список ссылок")
             .open(&mut open)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -256,28 +265,46 @@ impl Vido {
                     }
                     Err(reason) => {
                         ui.colored_label(ui.visuals().error_fg_color, reason);
-                        0
+                        let (links, errors) = split_draft(&self.jobs.draft);
+                        let count = self.plan(&links).map_or(0, |items| items.len());
+                        if count > 0 {
+                            ui.weak(format!(
+                                "Останется в черновике для исправления: {}",
+                                errors.lines().count()
+                            ));
+                            partial = Some((links, errors));
+                        }
+                        count
                     }
+                };
+                let label = if partial.is_some() {
+                    format!("Добавить только корректные ссылки  ·  {n}")
+                } else {
+                    format!("Добавить в очередь  ·  {n}")
                 };
                 submit = ui
                     .add_enabled(
                         n > 0 && !self.jobs.import.busy(),
-                        Button::new(
-                            RichText::new(format!("Добавить в очередь  ·  {n}"))
-                                .color(Color32::WHITE),
-                        )
-                        .min_size(vec2(ui.available_width(), 38.))
-                        .fill(ui.visuals().selection.bg_fill),
+                        Button::new(RichText::new(label).color(Color32::WHITE))
+                            .min_size(vec2(ui.available_width(), 38.))
+                            .fill(ui.visuals().selection.bg_fill),
                     )
                     .clicked();
             });
         if submit {
             let prev = std::mem::take(&mut self.url);
-            self.url = std::mem::take(&mut self.jobs.draft);
+            self.url = partial
+                .as_mut()
+                .map(|(links, _)| std::mem::take(links))
+                .unwrap_or_else(|| std::mem::take(&mut self.jobs.draft));
             self.enqueue(ctx);
             if self.url.is_empty() {
-                open = false;
-            } else {
+                if let Some((_, errors)) = partial {
+                    self.jobs.draft = errors;
+                } else {
+                    open = false;
+                }
+            } else if partial.is_none() {
                 self.jobs.draft = std::mem::take(&mut self.url);
             }
             self.url = prev;
@@ -291,6 +318,16 @@ impl Vido {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mixed_draft_keeps_errors_and_deduplicates_links() {
+        let (links, errors) = split_draft("  ошибка  \r\nhttps://example.org/a\n\nhttps://example.org/a\nhttps://bad link\nhttps://example.org/b");
+        assert_eq!(errors, "  ошибка  \nhttps://bad link");
+        let jobs = batch(&links, 0, Path::new("."), std::iter::empty()).unwrap();
+        assert_eq!(jobs.len(), 2);
+        assert_eq!(jobs[0].0, "https://example.org/a");
+        assert_eq!(jobs[1].0, "https://example.org/b");
+        assert_eq!(split_draft("oops\n???").0, "");
+    }
     #[test]
     fn resume_order() {
         let dir = std::env::temp_dir().join(format!("vido-q-{}", std::process::id()));
