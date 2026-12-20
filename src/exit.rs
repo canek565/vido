@@ -75,6 +75,7 @@ impl Manager {
                     "Список «Не удалось» будет очищен. Записей в нём — {}.",
                     risk.failed
                 ));
+                self.save_failed_button(ui);
             }
             if risk.draft > 0 {
                 ui.label(format!(

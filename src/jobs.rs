@@ -107,6 +107,7 @@ pub struct Manager {
     pub active_rate: Rate,
     pub active: Option<Job>,
     pub fraction: Option<f32>,
+    failed_save: Option<(Id, Result<(), String>)>,
     pub failed: Vec<(Job, String, String)>,
     pub paused: Option<Job>,
     pub hold: bool,
@@ -155,6 +156,57 @@ impl Manager {
         waiting.clear();
         self.hold = false;
         true
+    }
+
+    fn failed_links(&self) -> Vec<&str> {
+        let mut seen = std::collections::HashSet::new();
+        self.failed
+            .iter()
+            .filter(|((_, _, _, private), _, _)| !private)
+            .map(|((url, _, _, _), _, _)| url.as_str())
+            .filter(|url| seen.insert(*url))
+            .collect()
+    }
+
+    pub fn save_failed_button(&mut self, ui: &mut Ui) {
+        let private = self.failed.iter().filter(|f| f.0 .3).count();
+        let links = self.failed_links();
+        if links.is_empty() {
+            self.failed_save = None;
+            ui.weak("Задачи «Без истории» не включаются в TXT.");
+            return;
+        }
+        let stamp = Id::new(&links);
+        let clicked = ui
+            .button(format!("Сохранить ссылки в TXT · {}", links.len()))
+            .on_hover_text("Только уникальные ссылки без названий, папок и сообщений об ошибках")
+            .clicked();
+        if private > 0 {
+            ui.weak(format!("Пропущено без истории: {private}"));
+        }
+        if clicked {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Текстовый файл", &["txt"])
+                .set_file_name("Vido-retry.txt")
+                .save_file()
+            {
+                let result = export::save(&path, &links.join("\n"))
+                    .map_err(|e| format!("Не удалось сохранить TXT. {e}"));
+                self.failed_save = Some((stamp, result));
+            }
+        }
+        if let Some((id, result)) = &self.failed_save {
+            if *id == stamp {
+                match result {
+                    Ok(()) => {
+                        ui.weak("Ссылки сохранены в TXT");
+                    }
+                    Err(msg) => {
+                        ui.colored_label(ui.visuals().error_fg_color, msg);
+                    }
+                }
+            }
+        }
     }
 
     fn retry(&mut self, index: Option<usize>, queue: &mut VecDeque<Job>) {
@@ -304,12 +356,13 @@ impl Vido {
     pub fn jobs_window(&mut self, ctx: &Context, width: f32) {
         let mut remove = None;
         let mut next = None;
+        let mut open = self.jobs.show;
         let mut retry = None;
         let mut dismiss = None;
         let mut all = false;
         let mut clear = false;
         Window::new("Очередь загрузок")
-            .open(&mut self.jobs.show)
+            .open(&mut open)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .collapsible(false)
             .resizable(false)
@@ -382,6 +435,7 @@ impl Vido {
                             ui.strong(format!("Не удалось · {}", self.jobs.failed.len()));
                             all = ui.button("Повторить все").clicked();
                         });
+                        ui.horizontal_wrapped(|ui| self.jobs.save_failed_button(ui));
                         for (i, ((url, q, path, private), title, reason)) in
                             self.jobs.failed.iter().enumerate()
                         {
@@ -452,6 +506,7 @@ impl Vido {
                     }
                 });
             });
+        self.jobs.show = open;
         if !self.jobs.show || self.queue.is_empty() {
             self.jobs.clear_count = None;
         }
@@ -703,4 +758,29 @@ fn private_preview_and_retry() {
     let mut waiting = VecDeque::new();
     jobs.retry(None, &mut waiting);
     assert_eq!(jobs.next_job(&mut waiting), Some(job));
+}
+
+#[test]
+fn failed_export_respects_task_privacy_and_order() {
+    let mut m = Manager::default();
+    for (link, private) in [("secret", true), ("b", false), ("a", false), ("b", false)] {
+        m.failed.push((
+            (
+                format!("https://example.org/{link}"),
+                0,
+                "folder".into(),
+                private,
+            ),
+            "title".into(),
+            "details".into(),
+        ));
+    }
+    m.private = true;
+    assert_eq!(
+        m.failed_links(),
+        ["https://example.org/b", "https://example.org/a"]
+    );
+    m.private = false;
+    m.failed.truncate(1);
+    assert!(m.failed_links().is_empty());
 }
