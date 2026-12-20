@@ -146,7 +146,7 @@ impl Vido {
             .chain(self.jobs.paused.iter())
             .chain(self.queue.iter())
             .cloned();
-        batch(input, self.q, &self.destination, existing)
+        batch(input, self.q, self.folders.for_quality(self.q), existing)
     }
     pub fn enqueue(&mut self, ctx: &Context) {
         match self.plan(&self.url) {
@@ -211,8 +211,14 @@ impl Vido {
                         }
                     }
                 });
-                ui.add(Label::new(format!("Папка   {}", self.destination.display())).truncate())
-                    .on_hover_text(self.destination.display().to_string());
+                ui.add(
+                    Label::new(format!(
+                        "Папка   {}",
+                        self.folders.for_quality(self.q).display()
+                    ))
+                    .truncate(),
+                )
+                .on_hover_text(self.folders.for_quality(self.q).display().to_string());
                 let total = self
                     .jobs
                     .draft

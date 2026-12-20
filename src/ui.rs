@@ -144,11 +144,77 @@ fn arrow(p: &Painter, c: Pos2, color: Color32) {
     ));
 }
 impl Vido {
+    fn choose_folder(&mut self, music: bool) {
+        let current = self.folders.for_quality(if music { MP3 } else { 0 });
+        let start = if current.is_dir() {
+            current.clone()
+        } else {
+            dirs::download_dir().unwrap_or_else(default_folder)
+        };
+        let title = if music {
+            "Куда сохранять MP3?"
+        } else if self.folders.music.is_some() {
+            "Куда сохранять видео?"
+        } else {
+            "Куда сохранять видео и музыку?"
+        };
+        if let Some(dir) = rfd::FileDialog::new()
+            .set_directory(start)
+            .set_title(title)
+            .pick_folder()
+        {
+            match self.folders.set(&destination_file(), music, dir) {
+                Ok(()) => self.error.clear(),
+                Err(e) => self.error = format!("Не удалось запомнить папку. {e}"),
+            }
+        }
+    }
+    fn music_settings(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.strong("MP3");
+            if ui
+                .button(if self.folders.music.is_some() {
+                    "Сменить папку"
+                } else {
+                    "Выбрать отдельную папку"
+                })
+                .clicked()
+            {
+                self.choose_folder(true);
+            }
+            if self.folders.music.is_some()
+                && ui
+                    .button("Вместе с видео")
+                    .on_hover_text("Только для новых загрузок")
+                    .clicked()
+            {
+                if let Err(e) = self.folders.reset_music(&destination_file()) {
+                    self.error = format!("Не удалось сбросить папку. {e}");
+                }
+            }
+        });
+        let path = self.folders.for_quality(MP3).display().to_string();
+        ui.add(Label::new(RichText::new(&path).weak().size(13.)).truncate())
+            .on_hover_text(path);
+    }
     fn destination_row(&mut self, ui: &mut Ui, hi: Color32, sub: Color32) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.;
-            ui.label(RichText::new("Папка").color(sub).size(14.));
-            let label = self.destination.to_string_lossy();
+            let separate = self.folders.music.is_some();
+            let music = separate && self.q == MP3;
+            ui.label(
+                RichText::new(if music {
+                    "MP3"
+                } else if separate {
+                    "Видео"
+                } else {
+                    "Папка"
+                })
+                .color(sub)
+                .size(14.),
+            );
+            let destination = self.folders.for_quality(self.q);
+            let label = destination.to_string_lossy();
             let open = ui
                 .add_sized(
                     [ui.available_width() - 245., 32.],
@@ -164,30 +230,14 @@ impl Vido {
             );
             let browse = ui.add_sized([86., 32.], Button::new(RichText::new("Открыть").size(14.)));
             if open.clicked() || browse.clicked() {
-                if let Err(e) = fs::create_dir_all(&self.destination)
-                    .and_then(|_| Command::new("explorer.exe").arg(&self.destination).spawn())
+                if let Err(e) = fs::create_dir_all(destination)
+                    .and_then(|_| Command::new("explorer.exe").arg(destination).spawn())
                 {
                     self.error = format!("Не удалось открыть папку. {e}");
                 }
             }
             if choose.clicked() {
-                let start = if self.destination.is_dir() {
-                    self.destination.clone()
-                } else {
-                    dirs::download_dir().unwrap_or_else(default_folder)
-                };
-                if let Some(dir) = rfd::FileDialog::new()
-                    .set_directory(start)
-                    .set_title("Куда сохранять видео и музыку?")
-                    .pick_folder()
-                {
-                    if let Err(e) = save_destination(&destination_file(), &dir) {
-                        self.error = format!("Не удалось запомнить папку. {e}");
-                    } else {
-                        self.destination = dir;
-                        self.error.clear();
-                    }
-                }
+                self.choose_folder(music);
             }
         });
     }
@@ -619,7 +669,7 @@ impl eframe::App for Vido {
                                     }
                                     let label = if self.rx.is_some() || self.jobs.paused.is_some() {
                                         "Добавить в очередь"
-                                    } else if self.q == 8 {
+                                    } else if self.q == MP3 {
                                         "Скачать MP3"
                                     } else {
                                         "Скачать видео"
@@ -718,8 +768,9 @@ impl eframe::App for Vido {
                 self.jobs_window(ctx, width);
                 self.list_window(ctx, width);
                 let mut changed = false;
+                let mut settings_open = self.show_themes;
                 Window::new("Настройки")
-                    .open(&mut self.show_themes)
+                    .open(&mut settings_open)
                     .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                     .resizable(false)
                     .collapsible(false)
@@ -736,9 +787,12 @@ impl eframe::App for Vido {
                             }
                         }
                         ui.separator();
+                        self.music_settings(ui);
+                        ui.separator();
                         ui.strong("Темы оформления");
                         changed = theme_picker(ui, &mut self.theme);
                     });
+                self.show_themes = settings_open;
                 if changed {
                     self.persist();
                     ctx.request_repaint();

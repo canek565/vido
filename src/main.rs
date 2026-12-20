@@ -28,12 +28,51 @@ fn default_folder() -> PathBuf {
 fn destination_file() -> PathBuf {
     settings().with_file_name("destination.json")
 }
+const MP3: usize = 8;
+struct Folders {
+    main: PathBuf,
+    music: Option<PathBuf>,
+}
+impl Folders {
+    fn load(file: &std::path::Path) -> Self {
+        Self {
+            main: read_destination(file),
+            music: read_folder(&file.with_file_name("mp3.json")),
+        }
+    }
+    fn for_quality(&self, q: usize) -> &PathBuf {
+        if q == MP3 {
+            self.music.as_ref().unwrap_or(&self.main)
+        } else {
+            &self.main
+        }
+    }
+    fn set(&mut self, file: &std::path::Path, music: bool, path: PathBuf) -> std::io::Result<()> {
+        if music {
+            save_destination(&file.with_file_name("mp3.json"), &path)?;
+            self.music = Some(path);
+        } else {
+            save_destination(file, &path)?;
+            self.main = path;
+        }
+        Ok(())
+    }
+    fn reset_music(&mut self, file: &std::path::Path) -> std::io::Result<()> {
+        match fs::remove_file(file.with_file_name("mp3.json")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => self.music = None,
+        }
+        Ok(())
+    }
+}
 fn read_destination(file: &std::path::Path) -> PathBuf {
+    read_folder(file).unwrap_or_else(default_folder)
+}
+fn read_folder(file: &std::path::Path) -> Option<PathBuf> {
     fs::read(file)
         .ok()
         .and_then(|b| serde_json::from_slice::<PathBuf>(&b).ok())
         .filter(|p| p.is_absolute())
-        .unwrap_or_else(default_folder)
 }
 fn save_destination(file: &std::path::Path, dir: &std::path::Path) -> std::io::Result<()> {
     fs::create_dir_all(file.parent().unwrap())?;
@@ -104,13 +143,13 @@ fn download_control(
         .arg(format!("node:{}", dir.join("node.exe").display()))
         .args(["-N", "4"]);
     // Set one output template per quality so different sizes can coexist.
-    let template = if q == 8 {
+    let template = if q == MP3 {
         "%(title).120s [%(id)s] - MP3.%(ext)s"
     } else {
         "%(title).120s [%(id)s] - %(height)sp.%(ext)s"
     };
     c.args(["-o", template]);
-    if q == 8 {
+    if q == MP3 {
         c.args([
             "-x",
             "--audio-format",
@@ -174,7 +213,7 @@ fn download_control(
             }
             if l.starts_with("PROCESS:") {
                 let _ = events.send(Event::Stage(
-                    if q == 8 {
+                    if q == MP3 {
                         "Готовим MP3"
                     } else {
                         "Обрабатываем видео"
@@ -230,7 +269,7 @@ struct Vido {
     q: usize,
     theme: usize,
     history: Vec<PathBuf>,
-    destination: PathBuf,
+    folders: Folders,
     queue: VecDeque<(String, usize, PathBuf)>,
     rx: Option<Receiver<Event>>,
     status: String,
@@ -365,7 +404,7 @@ fn main() -> eframe::Result {
                 q: q.min(8),
                 theme: ui::theme_index(t),
                 history,
-                destination: read_destination(&destination_file()),
+                folders: Folders::load(&destination_file()),
                 queue: VecDeque::new(),
                 rx: None,
                 status: String::new(),
@@ -440,4 +479,50 @@ fn fixture_progress() {
     }
     assert!(file.is_file() && complete);
     assert_eq!(stages, ["Обрабатываем видео", "Проверяем звук…"]);
+}
+
+#[test]
+fn separate_music_folder() {
+    let dir = std::env::temp_dir().join(format!("vido-music-{}", std::process::id()));
+    let file = dir.join("destination.json");
+    let videos = dir.join("Видео");
+    let music = dir.join("Музыка");
+    save_destination(&file, &videos).unwrap();
+    let mut folders = Folders::load(&file);
+    assert_eq!(folders.for_quality(MP3), &videos);
+    folders.set(&file, true, music.clone()).unwrap();
+    let mut folders = Folders::load(&file);
+    let queued = folders.for_quality(MP3).clone();
+    assert_eq!(queued, music);
+    for q in 0..MP3 {
+        assert_eq!(folders.for_quality(q), &videos);
+    }
+    folders.set(&file, false, dir.clone()).unwrap();
+    assert_eq!(folders.for_quality(MP3), &music);
+    folders.reset_music(&file).unwrap();
+    assert_eq!(Folders::load(&file).for_quality(MP3), &dir);
+    assert_eq!(queued, music);
+    fs::remove_file(file).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+#[ignore = "Requires packaged helpers and a local HTTP media fixture"]
+fn fixture_music() {
+    let root = helpers()
+        .parent()
+        .unwrap()
+        .join(format!("media-{}", std::process::id()));
+    let folders = Folders {
+        main: root.join("Видео"),
+        music: Some(root.join("Моя музыка")),
+    };
+    let url = std::env::var("VIDO_FIXTURE").unwrap();
+    let (tx, _rx) = mpsc::channel();
+    for (q, name, ext) in [(4, "Видео", "mp4"), (MP3, "Моя музыка", "mp3")] {
+        let saved = download(url.clone(), q, folders.for_quality(q).clone(), &tx).unwrap();
+        assert_eq!(saved.parent().unwrap(), root.join(name));
+        assert_eq!(saved.extension().unwrap(), ext);
+        assert!(saved.metadata().unwrap().len() > 0);
+    }
 }
