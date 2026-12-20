@@ -294,7 +294,11 @@ impl Vido {
                 };
                 submit = ui
                     .add_enabled(
-                        n > 0 && !self.jobs.import.busy() && !self.studio.reading_playlist(),
+                        n > 0
+                            && !self.jobs.import.busy()
+                            && !self.studio.reading_playlist()
+                            && !(studio::playlist_url(self.jobs.draft.trim())
+                                && self.jobs.draft.contains("/playlist?")),
                         Button::new(RichText::new(label).color(Color32::WHITE))
                             .min_size(vec2(ui.available_width(), 38.))
                             .fill(ui.visuals().selection.bg_fill),
@@ -320,6 +324,7 @@ impl Vido {
             self.url = prev;
         }
         if !open {
+            self.studio.cancel_playlist();
             self.jobs.import.cancel();
         }
         self.jobs.list = open;

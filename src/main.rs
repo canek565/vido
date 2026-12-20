@@ -169,7 +169,7 @@ fn download_control(
     } else if q >= MP3 {
         "%(title).120s [%(id)s] - MP3.%(ext)s"
     } else {
-        "%(title).120s [%(id)s] - %(height)sp.%(ext)s"
+        "%(title).120s [%(id)s] - %(height&{}p|Video)s.%(ext)s"
     };
     options.apply(&mut c, q, template)?;
     if q >= MP3 {
@@ -189,9 +189,17 @@ fn download_control(
             "-f",
             &f,
             "-S",
-            "res,fps:60,vcodec:h264,acodec:m4a",
+            if options.webm() {
+                "res,fps:60,vcodec:vp9,acodec:opus"
+            } else {
+                "res,fps:60,vcodec:h264,acodec:m4a"
+            },
             "--merge-output-format",
-            "mp4/mkv",
+            if options.webm() {
+                "webm/mkv"
+            } else {
+                "mp4/mkv"
+            },
         ]);
     }
     #[cfg(test)]

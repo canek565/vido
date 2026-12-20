@@ -12,6 +12,9 @@ pub struct Options {
     limit: u32,
 }
 impl Options {
+    pub fn webm(&self) -> bool {
+        self.format == 3
+    }
     pub fn apply(&self, c: &mut Command, q: usize, template: &str) -> Result<(), String> {
         let mut suffix = String::new();
         if self.clip {
@@ -42,7 +45,14 @@ impl Options {
         }
         if q < MP3 && self.format > 0 {
             let f = FORMATS[self.format].to_ascii_lowercase();
-            c.args(["--recode-video", &f]);
+            if self.format == 2 {
+                c.args(["--remux-video", "mkv"]);
+            } else {
+                c.args(["--recode-video", &f]);
+            }
+            if self.webm() {
+                c.args(["--postprocessor-args","VideoConvertor+ffmpeg_o:-c:v libvpx-vp9 -row-mt 1 -threads 4 -deadline good -cpu-used 5 -crf 31 -b:v 0 -c:a libopus"]);
+            }
             suffix += &format!(" - {f}");
         }
         c.args([
@@ -80,15 +90,25 @@ pub struct Studio {
     wall: Option<PathBuf>,
     pub parallel: usize,
     tray: bool,
-    last_clip: String,
+    clip_sequence: u32,
     checked: Instant,
     texture: Option<TextureHandle>,
     image: Option<Receiver<Option<ColorImage>>>,
-    list: Option<(String, Receiver<Result<String, String>>)>,
+    list: Option<PlaylistRead>,
+    range: Option<(u32, u32)>,
+    list_error: String,
     msg: String,
     saved: Config,
     transition: Option<([Color32; 3], [Color32; 3], f64)>,
     pub hidden: Option<std::process::Child>,
+}
+#[link(name = "user32")]
+extern "system" {
+    fn GetClipboardSequenceNumber() -> u32;
+}
+fn clipboard_sequence() -> u32 {
+    // This call returns only the change counter, without opening the clipboard.
+    unsafe { GetClipboardSequenceNumber() }
 }
 fn path() -> PathBuf {
     settings().with_file_name("studio.json")
@@ -145,9 +165,44 @@ pub fn playlist_url(s: &str) -> bool {
         ) && u.query_pairs().any(|(k, v)| k == "list" && !v.is_empty())
     })
 }
-fn expand(s: &str) -> Result<String, String> {
-    let out = command(helpers().join("yt-dlp.exe"))
-        .args([
+
+struct PlaylistRead {
+    original: String,
+    child: std::process::Child,
+    results: Receiver<String>,
+    started: Instant,
+}
+impl Drop for PlaylistRead {
+    fn drop(&mut self) {
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+fn parse_ids(reader: impl BufRead) -> String {
+    let mut known = std::collections::HashSet::new();
+    reader
+        .lines()
+        .map_while(Result::ok)
+        .filter(|id| {
+            id.len() == 11
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                && known.insert(id.clone())
+        })
+        .map(|id| format!("https://youtu.be/{id}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+impl PlaylistRead {
+    fn start(s: &str, range: Option<(u32, u32)>) -> Result<Self, String> {
+        if !playlist_url(s.trim()) {
+            return Err("YouTube URL".into());
+        }
+        let mut c = command(helpers().join("yt-dlp.exe"));
+        c.args([
             "--ignore-config",
             "--flat-playlist",
             "--yes-playlist",
@@ -156,26 +211,31 @@ fn expand(s: &str) -> Result<String, String> {
             "12",
             "--print",
             "%(id)s",
-            "--",
-            s,
-        ])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let list = String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter(|id| {
-            id.len() == 11
-                && id
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        ]);
+        if let Some((a, b)) = range {
+            if a == 0 || a > b {
+                return Err(tr("Конец диапазона меньше начала").into());
+            }
+            c.args(["--playlist-items", &format!("{a}:{b}")]);
+        }
+        let mut child = c
+            .args(["--", s.trim()])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let out = child.stdout.take().unwrap();
+        let (tx, results) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(parse_ids(BufReader::new(out)));
+        });
+        Ok(Self {
+            original: s.into(),
+            child,
+            results,
+            started: Instant::now(),
         })
-        .map(|id| format!("https://youtu.be/{id}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    if list.is_empty() {
-        Err("Не удалось прочитать плейлист. Проверьте доступ.".into())
-    } else {
-        Ok(list)
     }
 }
 impl Studio {
@@ -221,11 +281,13 @@ impl Studio {
             wall: cfg.10.clone(),
             parallel: cfg.11.clamp(1, 3),
             tray: cfg.12,
-            last_clip: String::new(),
+            clip_sequence: clipboard_sequence(),
             checked: Instant::now(),
             texture: None,
             image: None,
             list: None,
+            range: None,
+            list_error: String::new(),
             msg: String::new(),
             saved: cfg,
             transition: None,
@@ -502,30 +564,49 @@ impl Studio {
     pub fn reading_playlist(&self) -> bool {
         self.list.is_some()
     }
+    pub fn cancel_playlist(&mut self) {
+        self.list = None;
+        self.range = None;
+        self.list_error.clear();
+    }
     pub fn playlist(&mut self, ui: &mut Ui, draft: &str) {
         if self.list.is_some() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(crate::tr("Читаем плейлист…"));
-                if ui.button(crate::tr("Отмена")).clicked() {
+                ui.label(tr("Читаем плейлист…"));
+                if ui.button(tr("Отмена")).clicked() {
                     self.list = None;
                 }
             });
-        } else if playlist_url(draft.trim())
-            && ui
-                .button(crate::tr("Развернуть плейлист YouTube в список"))
-                .clicked()
-        {
-            let orig = draft.to_string();
-            let s = orig.trim().to_owned();
-            let (tx, rx) = mpsc::channel();
-            self.list = Some((orig, rx));
-            std::thread::spawn(move || {
-                let _ = tx.send(expand(&s));
+        } else if playlist_url(draft.trim()) {
+            ui.horizontal_wrapped(|ui| {
+                let mut full = self.range.is_none();
+                if ui.checkbox(&mut full, tr("Весь плейлист")).changed() {
+                    self.range = if full { None } else { Some((1, 10)) };
+                    self.list_error.clear();
+                }
+                if let Some((a, b)) = &mut self.range {
+                    ui.label(tr("С номера"));
+                    ui.add(DragValue::new(a).range(1..=100000));
+                    ui.label(tr("по номер"));
+                    ui.add(DragValue::new(b).range(1..=100000));
+                }
             });
+            if ui
+                .button(tr("Развернуть плейлист YouTube в список"))
+                .clicked()
+            {
+                self.list_error.clear();
+                match PlaylistRead::start(draft, self.range) {
+                    Ok(read) => self.list = Some(read),
+                    Err(e) => self.list_error = e,
+                }
+            }
+        }
+        if !self.list_error.is_empty() {
+            ui.colored_label(ui.visuals().error_fg_color, &self.list_error);
         }
     }
-
     pub fn notify(&self) {
         if self.notify {
             let _ = powershell(
@@ -541,33 +622,62 @@ $n.Dispose()"#,
             .spawn();
         }
     }
-    pub fn poll(&mut self, ctx: &Context, url: &mut String, jobs: &mut Manager, err: &mut String) {
-        if let Some((draft, rx)) = &self.list {
-            ctx.request_repaint_after(Duration::from_millis(150));
-            if let Ok(result) = rx.try_recv() {
-                match result {
-                    Ok(s) if &jobs.draft == draft => jobs.draft = s,
-                    Ok(_) => *err = "Список изменён, импорт отменён".into(),
-                    Err(e) => *err = e,
-                }
+    pub fn poll(&mut self, ctx: &Context, url: &mut String, jobs: &mut Manager, _err: &mut String) {
+        if let Some(read) = &self.list {
+            ctx.request_repaint_after(Duration::from_millis(120));
+            if !jobs.list || jobs.closing {
+                self.cancel_playlist();
+            } else if read.original != jobs.draft {
                 self.list = None;
+                self.list_error = tr("Черновик изменён. Импорт остановлен.").into();
+            } else {
+                match read.results.try_recv() {
+                    Ok(text) if !text.is_empty() => {
+                        jobs.draft = text;
+                        self.cancel_playlist();
+                    }
+                    Err(mpsc::TryRecvError::Empty)
+                        if read.started.elapsed() < Duration::from_secs(600) => {}
+                    _ => {
+                        self.list = None;
+                        self.list_error =
+                            tr("Не удалось прочитать плейлист. Проверьте доступ и диапазон.")
+                                .into();
+                    }
+                }
             }
         }
-        if self.clipboard
-            && !jobs.private
-            && ctx.input(|i| i.focused)
-            && self.checked.elapsed() > Duration::from_millis(850)
-        {
+        if !self.clipboard || jobs.private {
+            self.clip_sequence = clipboard_sequence();
+        } else if ctx.input(|i| i.focused) && self.checked.elapsed() > Duration::from_millis(500) {
             self.checked = Instant::now();
-            if let Ok(s) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
-                let s = s.trim();
-                if s.len() < 8192 && queue::valid(s) && s != self.last_clip {
-                    if url.is_empty() && !jobs.list && !ctx.wants_keyboard_input() {
-                        *url = s.into();
+            let seq = clipboard_sequence();
+            if seq != self.clip_sequence {
+                self.clip_sequence = seq;
+                if url.is_empty()
+                    && !jobs.list
+                    && !ctx.wants_keyboard_input()
+                    && !jobs.closing
+                    && !jobs.confirm_exit
+                {
+                    if let Ok(s) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
+                        let s = s.trim();
+                        if s.len() < 8192 && queue::valid(s) {
+                            *url = s.into();
+                        }
                     }
-                    self.last_clip = s.into();
                 }
             }
+        }
+        if jobs.list
+            && self.hidden.is_some()
+            && !ctx.input(|i| i.viewport().minimized == Some(true))
+        {
+            if let Some(mut child) = self.hidden.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         }
         if self.tray
             && self.hidden.is_none()
@@ -719,4 +829,24 @@ fn fixture_formats() {
             assert!(image(file, 156, 102).is_some());
         }
     }
+}
+
+#[test]
+fn playlist_dedup() {
+    assert_eq!(
+        parse_ids(&b"Jt-18xu2hGg\ninvalid\nJt-18xu2hGg\nj2IWjZe09q8\n"[..]),
+        "https://youtu.be/Jt-18xu2hGg\nhttps://youtu.be/j2IWjZe09q8"
+    );
+    assert!(PlaylistRead::start("https://youtube.com/playlist?list=123", Some((5, 2))).is_err());
+}
+#[test]
+#[ignore]
+fn live_playlist_range() {
+    let read = PlaylistRead::start(
+        "https://www.youtube.com/playlist?list=UUsooa4yRKGN_zEE8iknghZA",
+        Some((2, 4)),
+    )
+    .unwrap();
+    let result = read.results.recv_timeout(Duration::from_secs(70)).unwrap();
+    assert_eq!(result.lines().count(), 3);
 }

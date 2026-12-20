@@ -59,6 +59,7 @@ pub fn poll(file: &mut Option<fs::File>, ctx: &Context, jobs: &mut Manager, _url
             if queue::valid(s) && !jobs.closing && !jobs.confirm_exit {
                 jobs.append_links(s);
                 jobs.list = true;
+                ctx.send_viewport_cmd(ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
                 ctx.send_viewport_cmd(ViewportCommand::Focus);
             }

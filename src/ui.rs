@@ -319,7 +319,13 @@ fn theme_picker(ui: &mut Ui, selected: &mut usize) -> bool {
                         mix(a, Color32::WHITE, 0.35),
                         a,
                     );
-                    p.text(c + vec2(22., -1.), Align2::LEFT_CENTER, name, bold(15.), fg);
+                    p.text(
+                        c + vec2(22., -1.),
+                        Align2::LEFT_CENTER,
+                        crate::tr(name),
+                        bold(15.),
+                        fg,
+                    );
                     if *selected == i {
                         let mark = r.right_center() - vec2(22., 0.);
                         p.circle_filled(mark, 10., a);
