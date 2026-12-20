@@ -5,6 +5,7 @@ use std::collections::HashMap;
 pub struct Picks {
     pub active: bool,
     paths: Vec<PathBuf>,
+    history: EditHistory,
     editing: Option<Vec<PathBuf>>,
 }
 impl Picks {
@@ -170,6 +171,55 @@ mod tests {
     }
 }
 
+#[derive(Default)]
+struct EditHistory {
+    undo: Vec<Vec<PathBuf>>,
+    redo: Vec<Vec<PathBuf>>,
+}
+
+impl EditHistory {
+    fn record(&mut self, paths: &[PathBuf]) {
+        if self.undo.len() == 50 {
+            self.undo.remove(0);
+        }
+        self.undo.push(paths.to_vec());
+        self.redo.clear();
+    }
+
+    fn step(&mut self, paths: &mut Vec<PathBuf>, forward: bool) {
+        let (src, dest) = if forward {
+            (&mut self.redo, &mut self.undo)
+        } else {
+            (&mut self.undo, &mut self.redo)
+        };
+        if let Some(previous) = src.pop() {
+            dest.push(std::mem::replace(paths, previous));
+        }
+    }
+}
+
+#[test]
+fn restore_removed_and_branch() {
+    let mut h = EditHistory::default();
+    let mut p = ["a", "b", "c"].map(PathBuf::from).to_vec();
+    let original = p.clone();
+    h.record(&p);
+    p.remove(1);
+    h.record(&p);
+    p.reverse();
+    h.step(&mut p, false);
+    h.step(&mut p, false);
+    assert_eq!(p, original);
+    h.step(&mut p, true);
+    assert_eq!(p, [original[0].clone(), original[2].clone()]);
+    h.record(&p);
+    p.clear();
+    h.step(&mut p, true);
+    assert!(p.is_empty());
+    h.step(&mut p, false);
+    assert_eq!(p.len(), 2);
+}
+
 struct Dragged(usize);
 
 fn move_to(paths: &mut Vec<PathBuf>, from: usize, to: usize) {
@@ -185,6 +235,7 @@ impl Picks {
     }
 
     fn finish(&mut self, apply: bool) {
+        self.history = EditHistory::default();
         if let Some(paths) = self.editing.take() {
             if apply {
                 self.paths = paths;
@@ -207,16 +258,37 @@ impl Picks {
                         .on_hover_text("Поменять порядок на обратный")
                         .clicked()
                     {
+                        self.history.record(paths);
                         paths.reverse();
                     }
                 });
             });
-            ui.weak("Перетащите строку за точки или используйте стрелки.");
+
+            ui.horizontal(|ui| {
+                for (forward, label, tip, key) in [
+                    (false, "Назад", "Отменить действие (Ctrl+Z)", Key::Z),
+                    (true, "Вперёд", "Повторить действие (Ctrl+Y)", Key::Y),
+                ] {
+                    let stack = if forward {
+                        &self.history.redo
+                    } else {
+                        &self.history.undo
+                    };
+                    let clicked = ui
+                        .add_enabled(!stack.is_empty(), Button::new(label))
+                        .on_hover_text(tip)
+                        .clicked();
+                    if clicked || ui.input_mut(|input| input.consume_key(Modifiers::CTRL, key)) {
+                        self.history.step(paths, forward);
+                    }
+                }
+                ui.weak("Тяните за точки или нажимайте стрелки.");
+            });
             let mut movement = None;
             let mut remove = None;
             ScrollArea::vertical()
                 .id_salt("order-rows")
-                .max_height((ctx.screen_rect().height() - 230.).clamp(120., 360.))
+                .max_height((ctx.screen_rect().height() - 250.).clamp(120., 360.))
                 .show(ui, |ui| {
                     if paths.is_empty() {
                         ui.label("Подборка пуста. История сохранена.");
@@ -288,9 +360,13 @@ impl Picks {
                     }
                 });
             if let Some((from, to)) = movement {
-                move_to(paths, from, to);
+                if from != to && from < paths.len() && to < paths.len() {
+                    self.history.record(paths);
+                    move_to(paths, from, to);
+                }
             }
             if let Some(i) = remove {
+                self.history.record(paths);
                 paths.remove(i);
             }
             ui.separator();
@@ -317,6 +393,7 @@ fn order_apply_and_cancel() {
     let mut picks = Picks {
         active: true,
         paths: items.to_vec(),
+        history: EditHistory::default(),
         editing: Some(items.to_vec()),
     };
     let edit = picks.editing.as_mut().unwrap();
@@ -346,6 +423,7 @@ fn drag_in_editor() {
     let mut picks = Picks {
         active: true,
         paths: paths.to_vec(),
+        history: EditHistory::default(),
         editing: Some(paths.to_vec()),
     };
     let mut frame = |events: Vec<Input>| {
@@ -376,6 +454,24 @@ fn drag_in_editor() {
     frame(vec![Input::PointerMoved(from + vec2(0., 12.))]);
     frame(vec![Input::PointerMoved(to)]);
     frame(vec![button(to, false)]);
+    let shortcut = |key| Input::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::CTRL,
+    };
+    frame(vec![shortcut(Key::Z)]);
+    assert_eq!(picks.editing.as_deref(), Some(paths.as_slice()));
+    let _ = ctx.run(
+        RawInput {
+            events: vec![shortcut(Key::Y)],
+            ..Default::default()
+        },
+        |ctx| picks.editor(ctx, Color32::WHITE),
+    );
     assert_eq!(picks.editing.as_ref().unwrap().last(), Some(&paths[0]));
+    picks.finish(false);
+    assert!(picks.history.undo.is_empty() && picks.history.redo.is_empty());
     assert_eq!(picks.paths, paths);
 }
