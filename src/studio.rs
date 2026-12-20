@@ -100,7 +100,8 @@ pub struct Studio {
     msg: String,
     saved: Config,
     transition: Option<([Color32; 3], [Color32; 3], f64)>,
-    pub hidden: Option<std::process::Child>,
+    desktop: desktop::Desktop,
+    pending_notice: bool,
 }
 #[link(name = "user32")]
 extern "system" {
@@ -139,14 +140,6 @@ fn image(path: PathBuf, w: usize, h: usize) -> Option<ColorImage> {
         .ok()?;
     (data.status.success() && data.stdout.len() == w * h * 4)
         .then(|| ColorImage::from_rgba_unmultiplied([w, h], &data.stdout))
-}
-fn powershell(script: &str) -> Command {
-    let mut c = command(
-        PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()))
-            .join("System32/WindowsPowerShell/v1.0/powershell.exe"),
-    );
-    c.args(["-NoProfile", "-NonInteractive", "-STA", "-Command", script]);
-    c
 }
 pub fn playlist_url(s: &str) -> bool {
     if !queue::valid(s) {
@@ -291,7 +284,8 @@ impl Studio {
             msg: String::new(),
             saved: cfg,
             transition: None,
-            hidden: None,
+            desktop: Default::default(),
+            pending_notice: false,
         };
         s.load_wall();
         s
@@ -454,6 +448,12 @@ impl Studio {
                     &mut self.notify,
                     crate::tr("Уведомления о завершении загрузки"),
                 );
+                if ui.button(tr("Проверить уведомление")).clicked() {
+                    self.desktop.notify(ui.ctx(), true);
+                }
+                if !self.desktop.feedback.is_empty() {
+                    ui.weak(&self.desktop.feedback);
+                }
                 ui.checkbox(
                     &mut self.clipboard,
                     crate::tr("Подставлять новые ссылки из буфера обмена"),
@@ -465,6 +465,9 @@ impl Studio {
                     &mut self.tray,
                     crate::tr("При сворачивании скрывать Vido в трей"),
                 );
+                if ui.button(tr("Свернуть в трей")).clicked() {
+                    self.desktop.hide(ui.ctx());
+                }
             }
         }
         let c = (
@@ -607,22 +610,10 @@ impl Studio {
             ui.colored_label(ui.visuals().error_fg_color, &self.list_error);
         }
     }
-    pub fn notify(&self) {
-        if self.notify {
-            let _ = powershell(
-                r#"
-Add-Type -AssemblyName System.Windows.Forms
-$n=New-Object Windows.Forms.NotifyIcon
-$n.Icon=[Drawing.SystemIcons]::Information
-$n.Visible=$true
-$n.ShowBalloonTip(4500,'Vido','Загрузка завершена',[Windows.Forms.ToolTipIcon]::Info)
-Start-Sleep 6
-$n.Dispose()"#,
-            )
-            .spawn();
-        }
+    pub fn notify(&mut self) {
+        self.pending_notice = self.notify;
     }
-    pub fn poll(&mut self, ctx: &Context, url: &mut String, jobs: &mut Manager, _err: &mut String) {
+    pub fn poll(&mut self, ctx: &Context, url: &mut String, jobs: &mut Manager, incoming: bool) {
         if let Some(read) = &self.list {
             ctx.request_repaint_after(Duration::from_millis(120));
             if !jobs.list || jobs.closing {
@@ -669,47 +660,10 @@ $n.Dispose()"#,
                 }
             }
         }
-        if jobs.list
-            && self.hidden.is_some()
-            && !ctx.input(|i| i.viewport().minimized == Some(true))
-        {
-            if let Some(mut child) = self.hidden.take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+        if std::mem::take(&mut self.pending_notice) {
+            self.desktop.notify(ctx, false);
         }
-        if self.tray
-            && self.hidden.is_none()
-            && ctx.input(|i| i.viewport().minimized == Some(true))
-            && !jobs.closing
-        {
-            self.hidden=powershell(r#"
-Add-Type -AssemblyName System.Windows.Forms
-$n=New-Object Windows.Forms.NotifyIcon
-$n.Icon=[Drawing.Icon]::ExtractAssociatedIcon($env:VIDO_APP)
-$n.Text='Vido'
-$n.Visible=$true
-$n.add_MouseClick({[Windows.Forms.Application]::ExitThread()})
-$t=New-Object Windows.Forms.Timer
-$t.Interval=1200
-$t.add_Tick({if(!(Get-Process -Id $env:VIDO_PARENT -ErrorAction SilentlyContinue)){[Windows.Forms.Application]::ExitThread()}})
-$t.Start()
-[Windows.Forms.Application]::Run()
-$n.Dispose()"#).env("VIDO_APP",std::env::current_exe().unwrap_or_default()).env("VIDO_PARENT",std::process::id().to_string()).spawn().ok();
-            if self.hidden.is_some() {
-                ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-            }
-        }
-        if let Some(child) = self.hidden.as_mut() {
-            ctx.request_repaint_after(Duration::from_millis(300));
-            if !matches!(child.try_wait(), Ok(None)) {
-                self.hidden = None;
-                ctx.send_viewport_cmd(ViewportCommand::Visible(true));
-                ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
-                ctx.send_viewport_cmd(ViewportCommand::Focus);
-            }
-        }
+        self.desktop.poll(ctx, self.tray, incoming || jobs.closing);
     }
 }
 #[test]
@@ -791,9 +745,7 @@ impl Covers {
             Stroke::NONE,
         ));
         if click.clicked() && library::check_file(path, true).is_ok() {
-            let _ = powershell(include_str!("player.ps1"))
-                .env("VIDO_MEDIA", path)
-                .spawn();
+            let _ = command(helpers().join("VidoPlayer.exe")).arg(path).spawn();
         }
     }
 }

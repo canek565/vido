@@ -378,9 +378,9 @@ impl eframe::App for Vido {
         }
     }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        browser::poll(&mut self.inbox, ctx, &mut self.jobs, &mut self.url);
+        let incoming = browser::poll(&mut self.inbox, ctx, &mut self.jobs, &mut self.url);
         self.studio
-            .poll(ctx, &mut self.url, &mut self.jobs, &mut self.error);
+            .poll(ctx, &mut self.url, &mut self.jobs, incoming);
         let requested = ctx.input(|i| i.viewport().close_requested());
         if requested && !self.jobs.closing {
             self.jobs.request_exit(&self.queue);
@@ -846,6 +846,7 @@ impl eframe::App for Vido {
                     .show(ctx, |ui| {
                         ui.set_width(width - 40.);
                         ui.spacing_mut().item_spacing = vec2(10., 10.);
+                        if ui.button(tr("Открыть файл в Vido…")).clicked(){if let Err(e)=command(helpers().join("VidoPlayer.exe")).spawn(){self.error=e.to_string();}}
                         let mut remove = None;
                         let mut toggle = None;
                         if self.library.toolbar(ui, &mut self.history) {

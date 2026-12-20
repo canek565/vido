@@ -1,0 +1,12 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Background="#10101B" Width="880" Height="560" MinWidth="610" MinHeight="290" WindowStartupLocation="CenterScreen">
+<DockPanel>
+<StackPanel DockPanel.Dock="Bottom" Margin="18,10,18,14">
+<Slider Name="seek" IsMoveToPointEnabled="True" Minimum="0" Maximum="1"/>
+<DockPanel Margin="0,8,0,0">
+<Button Name="play" Width="110" Height="32" Background="#8857EE" Foreground="White" BorderThickness="0">Пауза</Button>
+<Button Name="full" DockPanel.Dock="Right" Background="#26223C" Foreground="White" BorderThickness="0" Margin="12,0,0,0" Width="125">На весь экран</Button>
+<Slider DockPanel.Dock="Right" Name="audio" LargeChange="0.1" SmallChange="0.05" Width="100" Minimum="0" Maximum="1" Value="0.8" VerticalAlignment="Center"/>
+<TextBlock Name="clock" Foreground="White" Margin="16,0" VerticalAlignment="Center"/>
+</DockPanel></StackPanel>
+<MediaElement Name="media" ScrubbingEnabled="True" LoadedBehavior="Manual" Stretch="Uniform"/>
+</DockPanel></Window>

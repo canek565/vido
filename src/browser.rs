@@ -50,21 +50,30 @@ pub fn start() -> Option<(Option<fs::File>, String)> {
     }
     Some((Some(unsafe { fs::File::from_raw_handle(h) }), arg))
 }
-pub fn poll(file: &mut Option<fs::File>, ctx: &Context, jobs: &mut Manager, _url: &mut String) {
-    let Some(f) = file else { return };
+pub fn poll(
+    file: &mut Option<fs::File>,
+    ctx: &Context,
+    jobs: &mut Manager,
+    _url: &mut String,
+) -> bool {
+    let Some(f) = file else { return false };
     ctx.request_repaint_after(std::time::Duration::from_millis(650));
     let mut b = [0; 8192];
     if let Ok(n) = f.read(&mut b) {
         if let Ok(s) = std::str::from_utf8(&b[..n]) {
             if queue::valid(s) && !jobs.closing && !jobs.confirm_exit {
-                jobs.append_links(s);
+                if !jobs.draft.lines().any(|line| line.trim() == s) {
+                    jobs.append_links(s);
+                }
                 jobs.list = true;
                 ctx.send_viewport_cmd(ViewportCommand::Visible(true));
                 ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
                 ctx.send_viewport_cmd(ViewportCommand::Focus);
+                return true;
             }
         }
     }
+    false
 }
 #[test]
 fn protocol() {

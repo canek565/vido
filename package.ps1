@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $env:RUSTFLAGS='-C link-self-contained=yes'
 cargo rustc --release --bin vido -- -C linker=rust-lld
 if ($LASTEXITCODE) { throw 'Rust build failed' }
-$env:VIDO_VERSION=(Get-Content Cargo.toml | Select-String '^version = "([\d.]+)"').Matches[0].Groups[1].Value; $env:VIDO_NODE=(Get-Command node.exe).Source; Copy-Item (Get-ChildItem target/release/build -Recurse -Filter vido.ico | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName target/vido.ico; & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Qp installer.iss
+$env:VIDO_VERSION=(Get-Content Cargo.toml | Select-String '^version = "([\d.]+)"').Matches[0].Groups[1].Value; $env:VIDO_NODE=(Get-Command node.exe).Source; Copy-Item (Get-ChildItem target/release/build -Recurse -Filter vido.ico | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName target/vido.ico; & ./player-build.ps1; & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Qp installer.iss
 if ($LASTEXITCODE) { throw 'Setup build failed' }
 
 foreach($from in $Baselines.Keys){

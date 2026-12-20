@@ -12,6 +12,7 @@ use std::{
 mod lang;
 use lang::tr;
 mod browser;
+mod desktop;
 mod parallel;
 mod studio;
 const QUAL: [&str; 10] = [

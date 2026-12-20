@@ -29,6 +29,27 @@ pub fn tr(s: &'static str) -> &'static str {
         return s;
     }
     let (en, uk) = match s {
+        "Свернуть в трей" => ("Hide in tray", "Згорнути до трея"),
+        "Проверить уведомление" => {
+            ("Test notification", "Перевірити сповіщення")
+        }
+        "Проверка уведомлений Vido" => {
+            ("Vido notification test", "Перевірка сповіщень Vido")
+        }
+        "Загрузка завершена" => ("Download complete", "Завантаження завершено"),
+        "Windows подтвердила показ уведомления" => (
+            "Windows displayed the notification",
+            "Windows показала сповіщення",
+        ),
+        "Windows не подтвердила показ" => (
+            "No confirmation from Windows",
+            "Windows не підтвердила показ",
+        ),
+        "Трей недоступен" => ("Tray unavailable", "Трей недоступний"),
+        "Уведомления недоступны" => {
+            ("Notifications unavailable", "Сповіщення недоступні")
+        }
+        "Открыть файл в Vido…" => ("Open a file in Vido…", "Відкрити файл у Vido…"),
         "Сирень" => ("Lilac", "Бузок"),
         "Мята" => ("Mint", "М’ята"),
         "Роза" => ("Rose", "Троянда"),

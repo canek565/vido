@@ -24,6 +24,7 @@ SolidCompression=yes
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Files]
+Source: "target\VidoPlayer.exe"; DestDir: "{app}"; Flags: ignoreversion
 #ifdef UpdateFrom
 #include "target\patch.iss"
 #else
