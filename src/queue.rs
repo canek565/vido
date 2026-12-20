@@ -16,7 +16,13 @@ pub fn valid(url: &str) -> bool {
         })
 }
 fn store(path: &Path, current: Option<&Job>, waiting: &VecDeque<Job>) -> std::io::Result<()> {
-    if current.is_none() && waiting.is_empty() {
+    let items: Vec<_> = current
+        .into_iter()
+        .chain(waiting.iter())
+        .filter(|job| !job.3)
+        .map(|(url, q, path, _)| (url, q, path))
+        .collect();
+    if items.is_empty() {
         return match fs::remove_file(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             r => r,
@@ -24,7 +30,7 @@ fn store(path: &Path, current: Option<&Job>, waiting: &VecDeque<Job>) -> std::io
     }
     fs::create_dir_all(path.parent().unwrap())?;
     let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-    let items: Vec<_> = current.into_iter().chain(waiting.iter()).collect();
+
     let mut f = fs::File::create(&tmp)?;
     f.write_all(&serde_json::to_vec(&items)?)?;
     f.sync_all()?;
@@ -37,8 +43,12 @@ fn read(path: &Path) -> std::io::Result<VecDeque<Job>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(VecDeque::new()),
         Err(e) => return Err(e),
     };
-    let mut items: VecDeque<Job> = serde_json::from_slice(&raw)?;
-    items.retain(|(url, q, p)| valid(url) && *q < QUAL.len() && p.is_absolute());
+    let saved: Vec<(String, usize, PathBuf)> = serde_json::from_slice(&raw)?;
+    let mut items: VecDeque<Job> = saved
+        .into_iter()
+        .map(|(url, q, p)| (url, q, p, false))
+        .collect();
+    items.retain(|(url, q, p, _)| valid(url) && *q < QUAL.len() && p.is_absolute());
     let mut seen = std::collections::HashSet::new();
     items.retain(|job| seen.insert(key(job)));
     Ok(items)
@@ -79,7 +89,7 @@ pub fn youtube_id(link: &str) -> Option<String> {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
     .then_some(id)
 }
-fn key(job: &Job) -> Job {
+fn key(job: &Job) -> (String, usize, PathBuf) {
     (
         youtube_id(&job.0)
             .map(|id| format!("yt:{id}"))
@@ -107,7 +117,7 @@ fn batch(
                 i + 1
             ));
         }
-        let job = (url.to_owned(), q, dir.to_owned());
+        let job = (url.to_owned(), q, dir.to_owned(), false);
         if known.insert(key(&job)) {
             add.push(job);
         }
@@ -157,7 +167,10 @@ impl Vido {
                     "Этот ролик уже в очереди с тем же качеством и папкой".into()
                 }
             }
-            Ok(items) => {
+            Ok(mut items) => {
+                for job in &mut items {
+                    job.3 = self.jobs.private;
+                }
                 self.jobs.show = items.len() > 1;
                 let added: std::collections::HashSet<_> = items.iter().map(key).collect();
                 self.jobs
@@ -184,6 +197,9 @@ impl Vido {
             .show(ctx, |ui| {
                 ui.set_width(width.min(585.) - 32.);
                 ui.spacing_mut().item_spacing = vec2(10., 10.);
+                if self.jobs.private {
+                    ui.strong("Без истории · Очередь не восстановится после выхода");
+                }
                 ui.label("Вставьте по одной ссылке на строку. Повторы будут пропущены.");
                 ScrollArea::vertical()
                     .id_salt("paste-list")
@@ -278,8 +294,14 @@ mod tests {
             "https://example.org/a".to_string(),
             4,
             dir.join("Мои видео"),
+            false,
         );
-        let second = ("https://example.org/b".to_string(), 8, dir.join("Music"));
+        let second = (
+            "https://example.org/b".to_string(),
+            8,
+            dir.join("Music"),
+            false,
+        );
         let waiting = VecDeque::from([second.clone()]);
         store(&file, Some(&first), &waiting).unwrap();
         assert_eq!(read(&file).unwrap(), VecDeque::from([first, second]));
@@ -337,4 +359,31 @@ mod tests {
             .is_empty());
         assert!(batch("https://ok\nfile:///bad", 2, &dir, std::iter::empty()).is_err());
     }
+}
+
+#[test]
+fn mixed_private_queue() {
+    let dir = std::env::temp_dir().join(format!("vido-private-{}", std::process::id()));
+    let file = dir.join("queue.json");
+    let job = |id: &str, private| {
+        (
+            format!("https://example.org/{id}"),
+            4,
+            dir.join(id),
+            private,
+        )
+    };
+    let a = job("one", false);
+    let b = job("two", false);
+    let hidden = job("hidden", true);
+    let waiting = VecDeque::from([a.clone(), hidden.clone(), b.clone()]);
+    store(&file, Some(&hidden), &waiting).unwrap();
+    assert!(!fs::read_to_string(&file).unwrap().contains("hidden"));
+    assert_eq!(read(&file).unwrap(), VecDeque::from([a.clone(), b]));
+    let only = VecDeque::from([hidden.clone()]);
+    store(&file, Some(&a), &only).unwrap();
+    assert_eq!(read(&file).unwrap(), VecDeque::from([a]));
+    store(&file, None, &only).unwrap();
+    assert!(!file.exists());
+    fs::remove_dir(dir).unwrap();
 }

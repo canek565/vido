@@ -274,7 +274,7 @@ struct Vido {
     theme: usize,
     history: Vec<PathBuf>,
     folders: Folders,
-    queue: VecDeque<(String, usize, PathBuf)>,
+    queue: VecDeque<Job>,
     rx: Option<Receiver<Event>>,
     status: String,
     error: String,
@@ -326,9 +326,10 @@ impl Vido {
                         self.status = s;
                     }
                     Event::Done(r, bytes) => {
+                        let private = self.jobs.active.as_ref().is_some_and(|job| job.3);
                         let mut source = None;
                         if let Some(job) = self.jobs.active.take() {
-                            if r.is_ok() {
+                            if r.is_ok() && !private {
                                 source = sources::clean(&job.0);
                             }
                             if let Err(reason) = &r {
@@ -344,6 +345,10 @@ impl Vido {
                         self.rx = None;
                         self.save_queue();
                         match r {
+                            Ok(_) if private => {
+                                self.status = "Готово • Файл сохранён без записи в историю".into();
+                                self.recent = None;
+                            }
                             Ok(p) => {
                                 self.status = "Готово • Файл сохранён".into();
                                 self.history.retain(|x| x != &p);
@@ -368,10 +373,10 @@ impl Vido {
             }
         }
         if self.rx.is_none() {
-            if let Some((url, q, out)) = self.jobs.next_job(&mut self.queue) {
+            if let Some((url, q, out, private)) = self.jobs.next_job(&mut self.queue) {
                 let (tx, rx) = mpsc::channel();
                 self.rx = Some(rx);
-                self.jobs.active = Some((url.clone(), q, out.clone()));
+                self.jobs.active = Some((url.clone(), q, out.clone(), private));
                 self.jobs.signal = Signal::default();
                 let signal = self.jobs.signal.clone();
                 let rate = self.jobs.rate;

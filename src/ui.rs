@@ -565,7 +565,11 @@ impl eframe::App for Vido {
                 p.text(
                     pos2(screen.center().x, y + if compact { 38. } else { 47. }),
                     Align2::CENTER_CENTER,
-                    "Вставьте ссылку, выберите качество и скачайте видео",
+                    if self.jobs.private {
+                        "Без истории · Новые задачи не сохраняются после выхода"
+                    } else {
+                        "Вставьте ссылку, выберите качество и скачайте видео"
+                    },
                     FontId::proportional(if compact { 15. } else { 17. }),
                     sub,
                 );
@@ -798,8 +802,19 @@ impl eframe::App for Vido {
                     .resizable(false)
                     .collapsible(false)
                     .show(ctx, |ui| {
+                        if ui.checkbox(&mut self.jobs.private, "Без истории до закрытия Vido").changed() {
+                            if self.jobs.private { self.recent = None; }
+                            ctx.request_repaint();
+                        }
+                        if self.jobs.private {
+                            ui.weak("Новые задачи не попадут в историю и не восстановятся после выхода.");
+                            ui.weak("Файлы остаются на диске. Предпросмотр отключён.");
+                        }
                         if ui
-                            .checkbox(&mut self.jobs.auto_preview, "Предпросмотр ссылок")
+                            .add_enabled(
+                                !self.jobs.private,
+                                Checkbox::new(&mut self.jobs.auto_preview, "Предпросмотр ссылок"),
+                            )
                             .on_hover_text(
                                 "Запрашивать название, автора и длительность до скачивания",
                             )
@@ -817,7 +832,7 @@ impl eframe::App for Vido {
                         ui.strong("Темы оформления");
                         ScrollArea::vertical()
                             .id_salt("theme-scroll")
-                            .max_height((screen.height() - 300.).max(135.))
+                            .max_height((screen.height() - 360.).max(135.))
                             .show(ui, |ui| {
                                 changed = theme_picker(ui, &mut self.theme);
                             });

@@ -4,7 +4,15 @@ use std::sync::{
     Arc,
 };
 pub type Signal = Arc<AtomicU8>;
-pub type Job = (String, usize, PathBuf);
+// URL, quality, output folder, session-only flag captured on enqueue.
+pub type Job = (String, usize, PathBuf, bool);
+fn job_label(q: usize, private: bool) -> String {
+    if private {
+        format!("Без истории · {}", QUAL[q])
+    } else {
+        QUAL[q].into()
+    }
+}
 pub fn helpers() -> PathBuf {
     #[cfg(test)]
     {
@@ -94,6 +102,7 @@ fn preview(url: &str, cancel: &Receiver<()>) -> Option<String> {
 }
 #[derive(Default)]
 pub struct Manager {
+    pub private: bool,
     pub rate: Rate,
     pub active_rate: Rate,
     pub active: Option<Job>,
@@ -166,12 +175,12 @@ impl Manager {
         fs::write(path, if self.auto_preview { "on" } else { "off" })
     }
     pub fn observe(&mut self, url: &str, ctx: &Context) {
-        let url = if self.auto_preview && queue::valid(url) {
+        let url = if !self.private && self.auto_preview && queue::valid(url) {
             url
         } else {
             ""
         };
-        if !self.auto_preview {
+        if self.private || !self.auto_preview {
             self.cache.clear();
         }
         if self.input != url {
@@ -302,7 +311,7 @@ impl Vido {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.set_width(width.min(620.) - 48.);
-                if let Some((url, q, path)) =
+                if let Some((url, q, path, private)) =
                     self.jobs.active.as_ref().or(self.jobs.paused.as_ref())
                 {
                     ui.strong(if self.jobs.paused.is_some() {
@@ -313,7 +322,7 @@ impl Vido {
                     ui.add(
                         Label::new(format!(
                             "{}  •  {}",
-                            QUAL[*q],
+                            job_label(*q, *private),
                             if self.jobs.title.is_empty() {
                                 url
                             } else {
@@ -369,15 +378,19 @@ impl Vido {
                             ui.strong(format!("Не удалось · {}", self.jobs.failed.len()));
                             all = ui.button("Повторить все").clicked();
                         });
-                        for (i, ((url, q, path), title, reason)) in
+                        for (i, ((url, q, path, private), title, reason)) in
                             self.jobs.failed.iter().enumerate()
                         {
                             ui.push_id(("failed", i), |ui| {
                                 ui.horizontal(|ui| {
                                     ui.add_sized(
                                         [ui.available_width() - 188., 30.],
-                                        Label::new(format!("{}  •  {}", QUAL[*q], title))
-                                            .truncate(),
+                                        Label::new(format!(
+                                            "{}  •  {}",
+                                            job_label(*q, *private),
+                                            title
+                                        ))
+                                        .truncate(),
                                     )
                                     .on_hover_text(format!(
                                         "{}\n{}",
@@ -408,12 +421,17 @@ impl Vido {
                         }
                     }
 
-                    for (i, (url, q, path)) in self.queue.iter().enumerate() {
+                    for (i, (url, q, path, private)) in self.queue.iter().enumerate() {
                         ui.horizontal(|ui| {
                             ui.add_sized(
                                 [ui.available_width() - 210., 36.],
-                                Label::new(format!("{}. {}  •  {}", i + 1, QUAL[*q], url))
-                                    .truncate(),
+                                Label::new(format!(
+                                    "{}. {}  •  {}",
+                                    i + 1,
+                                    job_label(*q, *private),
+                                    url
+                                ))
+                                .truncate(),
                             )
                             .on_hover_text(format!(
                                 "{}\n{}",
@@ -524,6 +542,7 @@ fn retry_order_and_settings() {
                 format!("https://example.org/{i}"),
                 i,
                 PathBuf::from(format!("C:/out{i}")),
+                i == 2,
             )
         })
         .collect();
@@ -582,6 +601,7 @@ fn pause_between_jobs() {
             format!("https://example.org/{i}"),
             4,
             PathBuf::from("C:/out"),
+            false,
         )
     };
     let mut m = Manager {
@@ -609,6 +629,7 @@ fn clear_only_confirmed_waiting() {
         "https://example.org/1".to_owned(),
         4,
         PathBuf::from("C:/out"),
+        false,
     );
     let mut m = Manager {
         paused: Some(job.clone()),
@@ -616,7 +637,7 @@ fn clear_only_confirmed_waiting() {
         clear_count: Some(2),
         ..Default::default()
     };
-    let mut queue = VecDeque::from([("https://example.org/2".to_owned(), 8, job.2.clone())]);
+    let mut queue = VecDeque::from([("https://example.org/2".to_owned(), 8, job.2.clone(), false)]);
     assert!(!m.clear_waiting(&mut queue));
     assert_eq!(queue.len(), 1);
     m.clear_count = Some(1);
@@ -634,8 +655,8 @@ fn fixture_queue_hold() {
         .join(format!("queue-hold-{}", std::process::id()));
     let url = std::env::var("VIDO_FIXTURE").unwrap();
     let mut queue = VecDeque::from([
-        (url.clone(), 4, root.join("video")),
-        (url, MP3, root.join("audio")),
+        (url.clone(), 4, root.join("video"), true),
+        (url, MP3, root.join("audio"), false),
     ]);
     let mut manager = Manager::default();
     let (tx, _rx) = mpsc::channel();
@@ -652,4 +673,30 @@ fn fixture_queue_hold() {
         .unwrap()
         .is_file());
     assert!(queue.is_empty());
+}
+
+#[test]
+fn private_preview_and_retry() {
+    let mut jobs = Manager {
+        private: true,
+        auto_preview: true,
+        ..Default::default()
+    };
+    let url = "https://example.org/hidden";
+    jobs.cache
+        .push_back((url.into(), "test".into(), Instant::now()));
+    jobs.observe(url, &Context::default());
+    assert!(
+        jobs.since.is_none()
+            && jobs.pending.is_none()
+            && jobs.cache.is_empty()
+            && jobs.details.is_empty()
+    );
+    let job = (url.to_owned(), MP3, PathBuf::from("C:/Music"), true);
+    jobs.failed
+        .push((job.clone(), "title".into(), "error".into()));
+    jobs.private = false;
+    let mut waiting = VecDeque::new();
+    jobs.retry(None, &mut waiting);
+    assert_eq!(jobs.next_job(&mut waiting), Some(job));
 }
