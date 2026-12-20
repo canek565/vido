@@ -830,6 +830,7 @@ impl eframe::App for Vido {
                 let closing = ctx.input(|i| i.viewport().close_requested()) || self.jobs.closing;
                 self.jobs
                     .observe(if closing { "" } else { self.url.trim() }, ctx);
+                let mut reuse = None;
                 let mut hist = self.show_history;
                 Window::new("История загрузок")
                     .open(&mut hist)
@@ -979,6 +980,11 @@ impl eframe::App for Vido {
                                                     );
                                                 }
                                             });
+                                            if let Some(link) = self.library.sources.get(path) {
+                                                if sources::row(ui, link, &self.url) {
+                                                    reuse = Some(link.clone());
+                                                }
+                                            }
                                         });
                                 }
                             });
@@ -997,6 +1003,11 @@ impl eframe::App for Vido {
                     .is_some_and(|r| !r.listed(&self.history))
                 {
                     self.recent = None;
+                }
+                if let Some(link) = reuse {
+                    self.url = link;
+                    hist = false;
+                    ctx.request_repaint();
                 }
                 if self.show_history && !hist {
                     self.library.reset_view();

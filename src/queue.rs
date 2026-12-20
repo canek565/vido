@@ -44,7 +44,7 @@ fn read(path: &Path) -> std::io::Result<VecDeque<Job>> {
     Ok(items)
 }
 // Only use the ID for comparison. The downloader receives the original link.
-fn youtube_id(link: &str) -> Option<String> {
+pub fn youtube_id(link: &str) -> Option<String> {
     let url = url::Url::parse(link).ok()?;
     if !matches!(url.scheme(), "http" | "https")
         || url.port().is_some()

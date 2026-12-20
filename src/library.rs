@@ -93,6 +93,7 @@ pub struct FileActions {
 #[derive(Default)]
 pub struct Library {
     pub dates: dates::Dates,
+    pub sources: sources::Sources,
     period: dates::Period,
     pub favorites: std::collections::HashSet<PathBuf>,
     only_favorites: bool,
@@ -102,7 +103,7 @@ pub struct Library {
     query: String,
     audio: Option<bool>,
     confirm: bool,
-    undo: Option<(usize, PathBuf, bool, Option<(u64, String)>)>,
+    undo: Option<(usize, PathBuf, bool, Option<(u64, String)>, Option<String>)>,
 }
 
 impl FileActions {
@@ -228,6 +229,7 @@ impl Library {
         *self = Self {
             favorites,
             dates: std::mem::take(&mut self.dates),
+            sources: std::mem::take(&mut self.sources),
             ..Default::default()
         };
     }
@@ -236,6 +238,7 @@ impl Library {
             self.favorites.clear();
         }
         entries.retain(|p| self.favorites.contains(p));
+        self.sources.retain(|p, _| self.favorites.contains(p));
         self.dates.retain(|p, _| self.favorites.contains(p));
         self.reset_view();
     }
@@ -248,6 +251,7 @@ impl Library {
             ordinary += 1;
             if ordinary > 80 {
                 self.dates.remove(p);
+                self.sources.remove(p);
                 false
             } else {
                 true
@@ -329,14 +333,18 @@ impl Library {
         let path = entries.remove(i);
         let marked = self.favorites.remove(&path);
         let date = self.dates.remove(&path);
-        self.undo = Some((i, path, marked, date));
+        let source = self.sources.remove(&path);
+        self.undo = Some((i, path, marked, date, source));
     }
     fn restore(&mut self, entries: &mut Vec<PathBuf>) {
-        if let Some((i, p, marked, date)) = self.undo.take() {
+        if let Some((i, p, marked, date, source)) = self.undo.take() {
             if marked {
                 self.favorites.insert(p.clone());
             }
             if !entries.contains(&p) {
+                if let Some(source) = source {
+                    self.sources.insert(p.clone(), source);
+                }
                 if let Some(date) = date {
                     self.dates.insert(p.clone(), date);
                 }
@@ -518,7 +526,7 @@ fn favorite_retention() {
 fn history_upgrade() {
     let paths = vec![PathBuf::from("C:/Моя музыка/песня.mp3")];
     let old = serde_json::to_vec(&(&paths, 12, 8)).unwrap();
-    let (entries, theme, quality, mut stars, dates) = read_history(&old).unwrap();
+    let (entries, theme, quality, mut stars, dates, sources) = read_history(&old).unwrap();
     assert_eq!(entries, paths);
     assert_eq!((theme, quality), (12, 8));
     assert!(stars.is_empty() && dates.is_empty());
@@ -526,7 +534,7 @@ fn history_upgrade() {
     let new = serde_json::to_vec(&(&entries, theme, quality, &stars)).unwrap();
     assert_eq!(
         read_history(&new).unwrap(),
-        (entries, theme, quality, stars, dates)
+        (entries, theme, quality, stars, dates, sources)
     );
 }
 
@@ -553,4 +561,27 @@ fn dated_history() {
     l.include_favorites = true;
     l.clear_history(&mut entries);
     assert!(l.dates.is_empty());
+}
+
+#[test]
+fn source_lifecycle() {
+    let p = PathBuf::from("C:/Видео/фильм.mp4");
+    let mut entries = vec![p.clone()];
+    let mut l = Library::default();
+    let link = sources::clean("https://youtu.be/LXb3EKWsInQ?si=test").unwrap();
+    l.sources.insert(p.clone(), link.clone());
+    l.dates.insert(p.clone(), dates::stamp());
+    l.toggle(&p);
+    l.reset_view();
+    l.remove(&mut entries, 0);
+    assert!(l.sources.is_empty());
+    l.restore(&mut entries);
+    l.clear_history(&mut entries);
+    let bytes = serde_json::to_vec(&(&entries, 0, 4, &l.favorites, &l.dates, &l.sources)).unwrap();
+    let saved = read_history(&bytes).unwrap();
+    assert_eq!(saved.5.get(&p), Some(&link));
+    assert!(saved.3.contains(&p) && saved.4.contains_key(&p));
+    l.include_favorites = true;
+    l.clear_history(&mut entries);
+    assert!(l.sources.is_empty());
 }
