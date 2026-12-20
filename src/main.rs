@@ -90,6 +90,8 @@ fn command(path: PathBuf) -> Command {
     c
 }
 mod jobs;
+mod speed;
+use speed::Rate;
 mod progress;
 mod queue;
 use jobs::*;
@@ -103,7 +105,7 @@ enum Event {
 }
 #[cfg(test)]
 fn download(url: String, q: usize, out: PathBuf, tx: &Sender<Event>) -> Result<PathBuf, String> {
-    download_control(url, q, out, tx, Signal::default())
+    download_control(url, q, out, tx, Signal::default(), Rate::default())
 }
 fn download_control(
     url: String,
@@ -111,6 +113,7 @@ fn download_control(
     out: PathBuf,
     tx: &Sender<Event>,
     signal: Signal,
+    rate: Rate,
 ) -> Result<PathBuf, String> {
     let dir = helpers();
     fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -140,8 +143,8 @@ fn download_control(
         ])
         .arg(&dir)
         .arg("--js-runtimes")
-        .arg(format!("node:{}", dir.join("node.exe").display()))
-        .args(["-N", "4"]);
+        .arg(format!("node:{}", dir.join("node.exe").display()));
+    rate.apply(&mut c);
     // Set one output template per quality so different sizes can coexist.
     let template = if q == MP3 {
         "%(title).120s [%(id)s] - MP3.%(ext)s"
@@ -349,11 +352,13 @@ impl Vido {
                 self.jobs.active = Some((url.clone(), q, out.clone()));
                 self.jobs.signal = Signal::default();
                 let signal = self.jobs.signal.clone();
+                let rate = self.jobs.rate;
+                self.jobs.active_rate = rate;
                 self.jobs.title = url.clone();
                 self.error.clear();
                 self.status = format!("Получаем видео • {}", QUAL[q]);
                 std::thread::spawn(move || {
-                    let r = download_control(url, q, out, &tx, signal.clone());
+                    let r = download_control(url, q, out, &tx, signal.clone(), rate);
                     if r.as_ref().err().is_some_and(|e| e == "stopped") {
                         let _ = tx.send(Event::Stopped(signal.load(Ordering::Relaxed) == 1));
                         return;

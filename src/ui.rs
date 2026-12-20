@@ -791,10 +791,17 @@ impl eframe::App for Vido {
                             }
                         }
                         ui.separator();
+                        self.speed_settings(ui);
+                        ui.separator();
                         self.music_settings(ui);
                         ui.separator();
                         ui.strong("Темы оформления");
-                        changed = theme_picker(ui, &mut self.theme);
+                        ScrollArea::vertical()
+                            .id_salt("theme-scroll")
+                            .max_height((screen.height() - 300.).max(135.))
+                            .show(ui, |ui| {
+                                changed = theme_picker(ui, &mut self.theme);
+                            });
                     });
                 self.show_themes = settings_open;
                 if changed {

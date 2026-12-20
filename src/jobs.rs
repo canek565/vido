@@ -94,6 +94,8 @@ fn preview(url: &str, cancel: &Receiver<()>) -> Option<String> {
 }
 #[derive(Default)]
 pub struct Manager {
+    pub rate: Rate,
+    pub active_rate: Rate,
     pub active: Option<Job>,
     pub fraction: Option<f32>,
     pub failed: Vec<(Job, String, String)>,
@@ -152,6 +154,7 @@ impl Manager {
 
     pub fn configured() -> Self {
         Self {
+            rate: Rate::load(&settings().with_file_name("rate.txt")),
             auto_preview: fs::read(settings().with_file_name("preview.txt"))
                 .map_or(true, |v| v != b"off"),
             ..Default::default()
@@ -303,9 +306,9 @@ impl Vido {
                     self.jobs.active.as_ref().or(self.jobs.paused.as_ref())
                 {
                     ui.strong(if self.jobs.paused.is_some() {
-                        "На паузе"
+                        "На паузе".to_string()
                     } else {
-                        "Сейчас скачивается"
+                        format!("Сейчас скачивается  •  {}", self.jobs.active_rate.label())
                     });
                     ui.add(
                         Label::new(format!(
@@ -480,7 +483,14 @@ fn real_controls() {
         let ctl = signal.clone();
         let path = out.clone();
         let worker = std::thread::spawn(move || {
-            download_control(url.into(), if action == 2 { 5 } else { 4 }, path, &tx, ctl)
+            download_control(
+                url.into(),
+                if action == 2 { 5 } else { 4 },
+                path,
+                &tx,
+                ctl,
+                Rate::default(),
+            )
         });
         let mut requested = false;
         for ev in rx {
