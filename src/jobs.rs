@@ -104,7 +104,6 @@ pub struct Manager {
     pub closing: bool,
     pub list: bool,
     pub draft: String,
-    pub problem: String,
     input: String,
     since: Option<std::time::Instant>,
     pending: Option<(Sender<()>, Receiver<Option<String>>)>,

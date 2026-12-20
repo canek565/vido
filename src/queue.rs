@@ -39,7 +39,54 @@ fn read(path: &Path) -> std::io::Result<VecDeque<Job>> {
     };
     let mut items: VecDeque<Job> = serde_json::from_slice(&raw)?;
     items.retain(|(url, q, p)| valid(url) && *q < QUAL.len() && p.is_absolute());
+    let mut seen = std::collections::HashSet::new();
+    items.retain(|job| seen.insert(key(job)));
     Ok(items)
+}
+// Only use the ID for comparison. The downloader receives the original link.
+fn youtube_id(link: &str) -> Option<String> {
+    let url = url::Url::parse(link).ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    let path = url.path().trim_end_matches('/');
+    let id = match url.host_str()? {
+        "youtu.be" | "www.youtu.be" => path.strip_prefix('/')?.to_owned(),
+        "youtube.com" | "www.youtube.com" | "m.youtube.com" | "music.youtube.com" => {
+            if path == "/watch" {
+                let mut ids = url.query_pairs().filter(|(k, _)| k == "v");
+                let id = ids.next()?.1.into_owned();
+                if ids.next().is_some() {
+                    return None;
+                }
+                id
+            } else {
+                path.strip_prefix("/shorts/")
+                    .or_else(|| path.strip_prefix("/embed/"))
+                    .or_else(|| path.strip_prefix("/live/"))?
+                    .to_owned()
+            }
+        }
+        _ => return None,
+    };
+    (id.len() == 11
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+    .then_some(id)
+}
+fn key(job: &Job) -> Job {
+    (
+        youtube_id(&job.0)
+            .map(|id| format!("yt:{id}"))
+            .unwrap_or_else(|| job.0.clone()),
+        job.1,
+        job.2.clone(),
+    )
 }
 fn batch(
     input: &str,
@@ -47,7 +94,7 @@ fn batch(
     dir: &Path,
     existing: impl Iterator<Item = Job>,
 ) -> Result<Vec<Job>, String> {
-    let mut known: std::collections::HashSet<_> = existing.collect();
+    let mut known: std::collections::HashSet<_> = existing.map(|job| key(&job)).collect();
     let mut add = Vec::new();
     for (i, line) in input.lines().enumerate() {
         let url = line.trim();
@@ -61,13 +108,11 @@ fn batch(
             ));
         }
         let job = (url.to_owned(), q, dir.to_owned());
-        if known.insert(job.clone()) {
+        if known.insert(key(&job)) {
             add.push(job);
         }
     }
-    if add.is_empty() {
-        return Err("Нет новых ссылок для добавления".into());
-    }
+
     Ok(add)
 }
 impl Vido {
@@ -93,7 +138,7 @@ impl Vido {
             self.error = format!("Не удалось сохранить очередь. {e}");
         }
     }
-    pub fn enqueue(&mut self, ctx: &Context) {
+    fn plan(&self, input: &str) -> Result<Vec<Job>, String> {
         let existing = self
             .jobs
             .active
@@ -101,10 +146,23 @@ impl Vido {
             .chain(self.jobs.paused.iter())
             .chain(self.queue.iter())
             .cloned();
-        match batch(&self.url, self.q, &self.destination, existing) {
+        batch(input, self.q, &self.destination, existing)
+    }
+    pub fn enqueue(&mut self, ctx: &Context) {
+        match self.plan(&self.url) {
+            Ok(items) if items.is_empty() => {
+                self.error = if self.url.trim().is_empty() {
+                    "Вставьте ссылку".into()
+                } else {
+                    "Этот ролик уже в очереди с тем же качеством и папкой".into()
+                }
+            }
             Ok(items) => {
                 self.jobs.show = items.len() > 1;
-                self.jobs.failed.retain(|(job, _, _)| !items.contains(job));
+                let added: std::collections::HashSet<_> = items.iter().map(key).collect();
+                self.jobs
+                    .failed
+                    .retain(|(job, _, _)| !added.contains(&key(job)));
                 self.queue.extend(items);
                 self.url.clear();
                 self.error.clear();
@@ -131,15 +189,12 @@ impl Vido {
                     .id_salt("paste-list")
                     .max_height(178.)
                     .show(ui, |ui| {
-                        let field = ui.add(
+                        ui.add(
                             TextEdit::multiline(&mut self.jobs.draft)
                                 .desired_rows(7)
                                 .desired_width(f32::INFINITY)
                                 .hint_text("https://…"),
                         );
-                        if field.changed() {
-                            self.jobs.problem.clear();
-                        }
                     });
                 ui.horizontal(|ui| {
                     ui.label("Качество");
@@ -153,21 +208,33 @@ impl Vido {
                     if ui.button("Вставить").clicked() {
                         if let Ok(s) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
                             self.jobs.draft = s;
-                            self.jobs.problem.clear();
                         }
                     }
                 });
                 ui.add(Label::new(format!("Папка   {}", self.destination.display())).truncate())
                     .on_hover_text(self.destination.display().to_string());
-                if !self.jobs.problem.is_empty() {
-                    ui.colored_label(ui.visuals().error_fg_color, &self.jobs.problem);
-                }
-                let n = self
+                let total = self
                     .jobs
                     .draft
                     .lines()
-                    .filter(|l| !l.trim().is_empty())
+                    .filter(|s| !s.trim().is_empty())
                     .count();
+                let n = match self.plan(&self.jobs.draft) {
+                    Ok(items) => {
+                        if total > 0 {
+                            ui.weak(format!(
+                                "Новых задач: {}    •    Повторов: {}",
+                                items.len(),
+                                total - items.len()
+                            ));
+                        }
+                        items.len()
+                    }
+                    Err(reason) => {
+                        ui.colored_label(ui.visuals().error_fg_color, reason);
+                        0
+                    }
+                };
                 submit = ui
                     .add_enabled(
                         n > 0,
@@ -186,10 +253,8 @@ impl Vido {
             self.enqueue(ctx);
             if self.url.is_empty() {
                 open = false;
-                self.jobs.problem.clear();
             } else {
                 self.jobs.draft = std::mem::take(&mut self.url);
-                self.jobs.problem = std::mem::take(&mut self.error);
             }
             self.url = prev;
         }
@@ -219,6 +284,38 @@ mod tests {
         fs::remove_dir(dir).unwrap();
     }
     #[test]
+    fn youtube_duplicates() {
+        let dir = std::env::temp_dir();
+        let link = "https://youtu.be/Abc_12-4567?si=share";
+        let list=format!("{link}\nhttps://www.youtube.com/watch?t=50&v=Abc_12-4567\nhttps://m.youtube.com/shorts/Abc_12-4567#x\nhttps://youtube.com/live/Abc_12-4567");
+        let jobs = batch(&list, 4, &dir, std::iter::empty()).unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].0, link);
+        let alt = "https://youtube.com/embed/Abc_12-4567";
+        assert!(batch(alt, 4, &dir, jobs.clone().into_iter())
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            batch(alt, 8, &dir, jobs.clone().into_iter()).unwrap().len(),
+            1
+        );
+        assert_eq!(
+            batch(alt, 4, &dir.join("other"), jobs.into_iter())
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_ne!(youtube_id(link), youtube_id(&link.to_lowercase()));
+        for url in [
+            "https://youtu.be/invalid",
+            "https://youtu.be.example.org/Abc_12-4567",
+            "https://youtube.com/playlist?list=Abc_12-4567",
+            "https://youtube.com/watch?v=Abc_12-4567&v=Abc_12-4568",
+        ] {
+            assert_eq!(youtube_id(url), None);
+        }
+    }
+    #[test]
     fn list_validation() {
         let dir = std::env::temp_dir();
         let list = batch(
@@ -229,7 +326,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(list.len(), 2);
-        assert!(batch("https://example.org/a", 2, &dir, list.into_iter()).is_err());
+        assert!(batch("https://example.org/a", 2, &dir, list.into_iter())
+            .unwrap()
+            .is_empty());
         assert!(batch("https://ok\nfile:///bad", 2, &dir, std::iter::empty()).is_err());
     }
 }

@@ -573,7 +573,6 @@ impl eframe::App for Vido {
                                                 .clicked()
                                             {
                                                 self.jobs.list = true;
-                                                self.jobs.problem.clear();
                                             }
                                             if ui
                                                 .add_sized(
@@ -594,7 +593,6 @@ impl eframe::App for Vido {
                                                     if s.trim().lines().count() > 1 {
                                                         self.jobs.draft = s;
                                                         self.jobs.list = true;
-                                                        self.jobs.problem.clear();
                                                     } else {
                                                         self.url = s.trim().into();
                                                         res.request_focus();
