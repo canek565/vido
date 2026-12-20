@@ -74,7 +74,7 @@ impl Export {
         let mut draft = None;
         ui.horizontal_wrapped(|ui| {
             ui.weak(format!("Ссылок: {n}")).on_hover_text(format!(
-                "Без ссылки: {}\nПовторов: {}\nУчитываются текущие фильтры и сортировка.",
+                "Без ссылки: {}\nПовторов: {}\nПовторяющиеся ссылки учитываются один раз.",
                 selected.missing, selected.duplicates
             ));
             ui.add_enabled_ui(n > 0, |ui| {

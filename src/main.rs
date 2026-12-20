@@ -410,6 +410,7 @@ impl Vido {
 
 mod dates;
 mod library;
+mod picks;
 mod sizes;
 mod sources;
 mod ui;

@@ -838,7 +838,14 @@ impl eframe::App for Vido {
                             self.library.sizes.update(&self.history, ctx);
                             self.library.sizes.controls(ui, &self.history, &matches);
                             self.library.sizes.sort(&self.history, &mut matches);
-                            export_draft=self.library.export.controls(ui,&self.history,&matches,&self.library.sources);
+                            let picked;
+                            let indices = if self.library.picks.active {
+                                picked = self.library.picks.controls(ui, &self.history, &matches, &self.library.sources);
+                                &picked
+                            } else {
+                                &matches
+                            };
+                            export_draft = self.library.export.controls(ui, &self.history, indices, &self.library.sources);
                         }
                         if matches.is_empty() && !self.history.is_empty() {
                             ui.label("Ничего не найдено. Измените запрос или фильтр.");
@@ -870,11 +877,15 @@ impl eframe::App for Vido {
                         }
                         ScrollArea::vertical()
                             .max_height(
-                                (screen.height() - 382.).clamp(130., screen.height() * 0.56),
+                                (screen.height() - if self.library.picks.active {425.} else {382.}).clamp(110., screen.height() * 0.56),
                             )
                             .show(ui, |ui| {
                                 for index in matches {
                                     let path = &self.history[index];
+                                    if self.library.picks.active {
+                                        self.library.picks.row(ui, path, self.library.sources.get(path), hi, panel);
+                                        continue;
+                                    }
                                     Frame::new()
                                         .fill(panel)
                                         .corner_radius(13)

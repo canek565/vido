@@ -92,6 +92,7 @@ pub struct FileActions {
 }
 #[derive(Default)]
 pub struct Library {
+    pub picks: picks::Picks,
     pub export: export::Export,
     pub dates: dates::Dates,
     pub sources: sources::Sources,
@@ -389,7 +390,11 @@ impl Library {
                     &mut self.only_favorites,
                     format!("Избранное ({})", self.favorites.len()),
                 );
-                if !self.confirm && ui.button("Очистить…").clicked() {
+                if !self.confirm && self.picks.button(ui) {
+                    self.export = Default::default();
+                }
+                if !self.picks.active && !self.confirm && ui.button("Очистить…").clicked()
+                {
                     self.include_favorites = false;
                     self.confirm = true;
                 }
