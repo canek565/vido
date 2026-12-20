@@ -280,13 +280,17 @@ struct Vido {
     error: String,
 }
 impl Vido {
-    fn persist(&self) {
+    fn persist(&mut self) {
         let p = settings();
-        let _ = fs::create_dir_all(p.parent().unwrap());
-        let _ = fs::write(
-            p,
-            serde_json::to_vec(&(&self.history, self.theme, self.q)).unwrap(),
-        );
+        let data =
+            serde_json::to_vec(&(&self.history, self.theme, self.q, &self.library.favorites));
+        let temp = p.with_extension(format!("{}.tmp", std::process::id()));
+        let result = fs::create_dir_all(p.parent().unwrap())
+            .and_then(|_| fs::write(&temp, data?))
+            .and_then(|_| fs::rename(&temp, &p));
+        if let Err(e) = result {
+            self.error = format!("Не удалось сохранить историю. {e}");
+        }
     }
     fn tick(&mut self, ctx: &Context) {
         if let Some(rx) = &self.rx {
@@ -336,7 +340,7 @@ impl Vido {
                                 self.recent = Some(library::Recent::new(p.clone(), bytes));
                                 self.library.sizes.downloaded(p.clone(), bytes);
                                 self.history.insert(0, p);
-                                self.history.truncate(80);
+                                self.library.trim(&mut self.history);
                                 self.persist()
                             }
                             Err(e) => {
@@ -385,11 +389,27 @@ mod library;
 mod sizes;
 mod ui;
 mod update;
+type SavedHistory = (
+    Vec<PathBuf>,
+    usize,
+    usize,
+    std::collections::HashSet<PathBuf>,
+);
+fn read_history(bytes: &[u8]) -> Option<SavedHistory> {
+    if let Ok(mut saved) = serde_json::from_slice::<SavedHistory>(bytes) {
+        saved.3.retain(|path| saved.0.contains(path));
+        return Some(saved);
+    }
+    let (paths, t, q) = serde_json::from_slice(bytes).ok()?;
+    Some((paths, t, q, Default::default()))
+}
 fn main() -> eframe::Result {
-    let (history, t, q): (Vec<PathBuf>, usize, usize) = fs::read(settings())
+    let (history, t, q, favorites) = fs::read(settings())
         .ok()
-        .and_then(|s| serde_json::from_slice(&s).ok())
-        .unwrap_or((vec![], 0, 4));
+        .and_then(|b| read_history(&b))
+        .unwrap_or((vec![], 0, 4, Default::default()));
+    let mut library = library::Library::default();
+    library.favorites = favorites;
     let icon = IconData {
         rgba: include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba")).to_vec(),
         width: 256,
@@ -412,7 +432,7 @@ fn main() -> eframe::Result {
             let mut app = Vido {
                 jobs: Manager::configured(),
                 show_history: false,
-                library: Default::default(),
+                library,
                 recent: None,
                 show_themes: false,
                 updates: Default::default(),

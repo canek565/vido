@@ -529,6 +529,9 @@ impl eframe::App for Vido {
                             self.show_themes = false;
                             self.show_history = true
                         } else {
+                            if self.show_history {
+                                self.library.reset_view();
+                            }
                             self.show_history = false;
                             self.show_themes = true
                         }
@@ -837,6 +840,7 @@ impl eframe::App for Vido {
                         ui.set_width(width - 40.);
                         ui.spacing_mut().item_spacing = vec2(10., 10.);
                         let mut remove = None;
+                        let mut toggle = None;
                         if self.library.toolbar(ui, &mut self.history) {
                             self.persist();
                         }
@@ -888,6 +892,9 @@ impl eframe::App for Vido {
                                         .show(ui, |ui| {
                                             ui.horizontal(|ui| {
                                                 let p = ui.painter().clone();
+                                                if self.library.star(ui, path, hi, sub) {
+                                                    toggle = Some(index);
+                                                }
                                                 let ext = path
                                                     .extension()
                                                     .unwrap_or_default()
@@ -964,6 +971,10 @@ impl eframe::App for Vido {
                                         });
                                 }
                             });
+                        if let Some(i) = toggle {
+                            self.library.toggle(&self.history[i]);
+                            self.persist();
+                        }
                         if let Some(i) = remove {
                             self.library.remove(&mut self.history, i);
                             self.persist();
@@ -976,10 +987,10 @@ impl eframe::App for Vido {
                 {
                     self.recent = None;
                 }
-                self.show_history = hist;
-                if !hist {
-                    self.library = Default::default();
+                if self.show_history && !hist {
+                    self.library.reset_view();
                 }
+                self.show_history = hist;
             });
     }
 }

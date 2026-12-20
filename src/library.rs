@@ -92,12 +92,15 @@ pub struct FileActions {
 }
 #[derive(Default)]
 pub struct Library {
+    pub favorites: std::collections::HashSet<PathBuf>,
+    only_favorites: bool,
+    include_favorites: bool,
     pub sizes: sizes::Sizes,
     pub actions: FileActions,
     query: String,
     audio: Option<bool>,
     confirm: bool,
-    undo: Option<(usize, PathBuf)>,
+    undo: Option<(usize, PathBuf, bool)>,
 }
 
 impl FileActions {
@@ -218,6 +221,72 @@ impl Recent {
 }
 
 impl Library {
+    pub fn reset_view(&mut self) {
+        let favorites = std::mem::take(&mut self.favorites);
+        *self = Self {
+            favorites,
+            ..Default::default()
+        };
+    }
+    fn clear_history(&mut self, entries: &mut Vec<PathBuf>) {
+        if self.include_favorites {
+            self.favorites.clear();
+        }
+        entries.retain(|p| self.favorites.contains(p));
+        self.reset_view();
+    }
+    pub fn trim(&self, entries: &mut Vec<PathBuf>) {
+        let mut ordinary = 0;
+        entries.retain(|p| {
+            if self.favorites.contains(p) {
+                return true;
+            }
+            ordinary += 1;
+            ordinary <= 80
+        });
+    }
+    pub fn toggle(&mut self, path: &Path) {
+        if !self.favorites.remove(path) {
+            self.favorites.insert(path.to_owned());
+        }
+        self.confirm = false;
+        self.include_favorites = false;
+    }
+    pub fn star(&self, ui: &mut Ui, path: &Path, hi: Color32, sub: Color32) -> bool {
+        let marked = self.favorites.contains(path);
+        let (rect, response) = ui.allocate_exact_size(vec2(26., 34.), Sense::click());
+        let color = if marked || response.hovered() {
+            hi
+        } else {
+            sub
+        };
+        let points: Vec<_> = (0..10)
+            .map(|i| {
+                let angle = std::f32::consts::PI * (i as f32 / 5. - 0.5);
+                rect.center() + Vec2::angled(angle) * if i % 2 == 0 { 11. } else { 5. }
+            })
+            .collect();
+        let p = ui.painter();
+        if marked {
+            for i in 0..10 {
+                p.add(Shape::convex_polygon(
+                    vec![rect.center(), points[i], points[(i + 1) % 10]],
+                    color,
+                    Stroke::NONE,
+                ));
+            }
+        }
+        p.add(Shape::closed_line(points, Stroke::new(1.5_f32, color)));
+        response
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .on_hover_text(if marked {
+                "Убрать из избранного"
+            } else {
+                "В избранное"
+            })
+            .clicked()
+    }
+
     pub fn matches(&self, entries: &[PathBuf]) -> Vec<usize> {
         let q = self.query.trim().to_lowercase();
         entries
@@ -233,7 +302,8 @@ impl Library {
                     ext.as_str(),
                     "mp3" | "aac" | "m4a" | "flac" | "ogg" | "opus" | "wav" | "weba"
                 );
-                (self.audio.is_none_or(|a| a == audio)
+                ((!self.only_favorites || self.favorites.contains(p))
+                    && self.audio.is_none_or(|a| a == audio)
                     && p.file_name()
                         .unwrap_or_default()
                         .to_string_lossy()
@@ -245,13 +315,25 @@ impl Library {
     }
     pub fn remove(&mut self, entries: &mut Vec<PathBuf>, i: usize) {
         self.confirm = false;
-        self.undo = Some((i, entries.remove(i)));
+        let path = entries.remove(i);
+        let marked = self.favorites.remove(&path);
+        self.undo = Some((i, path, marked));
     }
     fn restore(&mut self, entries: &mut Vec<PathBuf>) {
-        if let Some((i, p)) = self.undo.take() {
+        if let Some((i, p, marked)) = self.undo.take() {
+            if marked {
+                self.favorites.insert(p.clone());
+            }
             if !entries.contains(&p) {
-                entries.insert(i.min(entries.len()).min(79), p);
-                entries.truncate(80);
+                let limit = entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, v)| !self.favorites.contains(*v))
+                    .nth(79)
+                    .map(|(i, _)| i)
+                    .unwrap_or(entries.len());
+                entries.insert(i.min(if marked { entries.len() } else { limit }), p);
+                self.trim(entries);
             }
         }
     }
@@ -268,6 +350,7 @@ impl Library {
                     self.query.clear();
                     self.audio = None;
                     self.sizes.largest = false;
+                    self.only_favorites = false;
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -276,17 +359,24 @@ impl Library {
                     ui.selectable_value(&mut self.audio, kind, label);
                 }
 
-                if !self.confirm && ui.button("Очистить всё").clicked() {
+                ui.toggle_value(
+                    &mut self.only_favorites,
+                    format!("Избранное ({})", self.favorites.len()),
+                );
+                if !self.confirm && ui.button("Очистить…").clicked() {
+                    self.include_favorites = false;
                     self.confirm = true;
                 }
             });
         }
         if self.confirm {
             ui.horizontal_wrapped(|ui| {
-                ui.label("Очистить всю историю? Файлы останутся на диске.");
+                ui.label("Очистить историю? Файлы останутся на диске.");
+                if !self.favorites.is_empty() {
+                    ui.checkbox(&mut self.include_favorites, "Включая избранное");
+                }
                 if ui.button("Очистить").clicked() {
-                    entries.clear();
-                    *self = Self::default();
+                    self.clear_history(entries);
                     changed = true;
                 }
                 if ui.button("Отмена").clicked() {
@@ -380,4 +470,45 @@ fn recent_card() {
             });
         });
     }
+}
+
+#[test]
+fn favorite_retention() {
+    let mut l = Library::default();
+    let mut entries: Vec<PathBuf> = (0..90).map(|n| format!("Ролик {n}.mp4").into()).collect();
+    let favorite = entries[89].clone();
+    l.toggle(&favorite);
+    l.reset_view();
+    l.trim(&mut entries);
+    assert_eq!(entries.len(), 81);
+    l.only_favorites = true;
+    l.query = "ролик".into();
+    assert_eq!(l.matches(&entries), [80]);
+    l.audio = Some(true);
+    assert!(l.matches(&entries).is_empty());
+    l.remove(&mut entries, 80);
+    assert!(l.favorites.is_empty());
+    l.restore(&mut entries);
+    assert!(l.favorites.contains(&favorite));
+    l.clear_history(&mut entries);
+    assert_eq!(entries, [favorite]);
+    l.include_favorites = true;
+    l.clear_history(&mut entries);
+    assert!(entries.is_empty() && l.favorites.is_empty());
+}
+
+#[test]
+fn history_upgrade() {
+    let paths = vec![PathBuf::from("C:/Моя музыка/песня.mp3")];
+    let old = serde_json::to_vec(&(&paths, 12, 8)).unwrap();
+    let (entries, theme, quality, mut stars) = read_history(&old).unwrap();
+    assert_eq!(entries, paths);
+    assert_eq!((theme, quality), (12, 8));
+    assert!(stars.is_empty());
+    stars.insert(paths[0].clone());
+    let new = serde_json::to_vec(&(&entries, theme, quality, &stars)).unwrap();
+    assert_eq!(
+        read_history(&new).unwrap(),
+        (entries, theme, quality, stars)
+    );
 }
