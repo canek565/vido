@@ -5,6 +5,7 @@ use std::collections::HashMap;
 pub struct Picks {
     pub active: bool,
     paths: Vec<PathBuf>,
+    editing: Option<Vec<PathBuf>>,
 }
 impl Picks {
     pub fn button(&mut self, ui: &mut Ui) -> bool {
@@ -60,22 +61,15 @@ impl Picks {
         ui.horizontal_wrapped(|ui| {
             let shown: std::collections::HashSet<_> = visible.iter().copied().collect();
             let hidden = indices.iter().filter(|i| !shown.contains(*i)).count();
-            ui.menu_button(format!("Выбрано: {}", indices.len()), |ui| {
-                ui.set_width(310.);
-                if indices.is_empty() {
-                    ui.weak("Отметьте записи со ссылками");
-                } else {
-                    ui.strong("Порядок выбора");
-                    ScrollArea::vertical().max_height(202.).show(ui, |ui| {
-                        for (position, &i) in indices.iter().enumerate() {
-                            let path = &entries[i];
-                            let name = path.file_name().unwrap_or_default().to_string_lossy();
-                            ui.add(Label::new(format!("{}. {name}", position + 1)).truncate())
-                                .on_hover_text(path.display().to_string());
-                        }
-                    });
-                }
-            });
+            if ui
+                .add_enabled(
+                    !indices.is_empty(),
+                    Button::new(format!("Выбрано: {}  ·  Порядок", indices.len())),
+                )
+                .clicked()
+            {
+                self.editing = Some(self.paths.clone());
+            }
             if hidden > 0 {
                 ui.weak(format!("Скрыто: {hidden}"))
                     .on_hover_text("Скрытые фильтрами записи тоже войдут в подборку");
@@ -174,4 +168,214 @@ mod tests {
         picks.mark(&entries[4], false);
         assert_eq!(picks.indices(&entries, &sources), [2]);
     }
+}
+
+struct Dragged(usize);
+
+fn move_to(paths: &mut Vec<PathBuf>, from: usize, to: usize) {
+    if from != to && from < paths.len() && to < paths.len() {
+        let path = paths.remove(from);
+        paths.insert(to, path);
+    }
+}
+
+impl Picks {
+    pub fn editing(&self) -> bool {
+        self.editing.is_some()
+    }
+
+    fn finish(&mut self, apply: bool) {
+        if let Some(paths) = self.editing.take() {
+            if apply {
+                self.paths = paths;
+            }
+        }
+    }
+
+    pub fn editor(&mut self, ctx: &Context, hi: Color32) {
+        let Some(paths) = self.editing.as_mut() else {
+            return;
+        };
+        let dialog = Modal::new(Id::new("selection-order")).show(ctx, |ui| {
+            ui.set_width(452.);
+            ui.spacing_mut().item_spacing = vec2(8., 10.);
+            ui.horizontal(|ui| {
+                ui.heading(format!("Порядок подборки · {}", paths.len()));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui
+                        .add_enabled(paths.len() > 1, Button::new("Развернуть"))
+                        .on_hover_text("Поменять порядок на обратный")
+                        .clicked()
+                    {
+                        paths.reverse();
+                    }
+                });
+            });
+            ui.weak("Перетащите строку за точки или используйте стрелки.");
+            let mut movement = None;
+            let mut remove = None;
+            ScrollArea::vertical()
+                .id_salt("order-rows")
+                .max_height((ctx.screen_rect().height() - 230.).clamp(120., 360.))
+                .show(ui, |ui| {
+                    if paths.is_empty() {
+                        ui.label("Подборка пуста. История сохранена.");
+                    }
+                    for (i, path) in paths.iter().enumerate() {
+                        let row = ui
+                            .horizontal(|ui| {
+                                let (rect, handle) =
+                                    ui.allocate_exact_size(vec2(24., 32.), Sense::drag());
+                                #[cfg(test)]
+                                ctx.data_mut(|data| {
+                                    data.insert_temp(Id::new(("test-handle", i)), rect.center())
+                                });
+                                handle.dnd_set_drag_payload(Dragged(i));
+                                if handle.dragged() {
+                                    ctx.set_cursor_icon(CursorIcon::Grabbing);
+                                }
+                                for x in [-3., 3.] {
+                                    for y in [-6., 0., 6.] {
+                                        ui.painter().circle_filled(
+                                            rect.center() + vec2(x, y),
+                                            1.5,
+                                            hi,
+                                        );
+                                    }
+                                }
+                                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                                ui.add_sized(
+                                    [ui.available_width() - 124., 32.],
+                                    Label::new(format!("{}. {}", i + 1, name)).truncate(),
+                                )
+                                .on_hover_text(path.display().to_string());
+                                for (enabled, label, tip, target) in [
+                                    (i > 0, "↑", "Выше", i.saturating_sub(1)),
+                                    (i + 1 < paths.len(), "↓", "Ниже", i + 1),
+                                ] {
+                                    if ui
+                                        .add_enabled(
+                                            enabled,
+                                            Button::new(label).min_size(vec2(32., 30.)),
+                                        )
+                                        .on_hover_text(tip)
+                                        .clicked()
+                                    {
+                                        movement = Some((i, target));
+                                    }
+                                }
+                                if ui
+                                    .add_sized([30., 30.], Button::new("×"))
+                                    .on_hover_text("Убрать только из подборки")
+                                    .clicked()
+                                {
+                                    remove = Some(i);
+                                }
+                            })
+                            .response;
+                        if let Some(source) = row.dnd_hover_payload::<Dragged>() {
+                            let y = if source.0 < i {
+                                row.rect.bottom() + 2.
+                            } else {
+                                row.rect.top() - 2.
+                            };
+                            ui.painter()
+                                .hline(row.rect.x_range(), y, Stroke::new(2.0_f32, hi));
+                        }
+                        if let Some(source) = row.dnd_release_payload::<Dragged>() {
+                            movement = Some((source.0, i));
+                        }
+                    }
+                });
+            if let Some((from, to)) = movement {
+                move_to(paths, from, to);
+            }
+            if let Some(i) = remove {
+                paths.remove(i);
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                let cancel = ui.add_sized([220., 36.], Button::new("Отмена")).clicked();
+                let apply = ui
+                    .add_sized([220., 36.], Button::new("Применить"))
+                    .clicked();
+                (cancel, apply)
+            })
+            .inner
+        });
+        if dialog.should_close() || dialog.inner.0 {
+            self.finish(false);
+        } else if dialog.inner.1 {
+            self.finish(true);
+        }
+    }
+}
+
+#[test]
+fn order_apply_and_cancel() {
+    let items = ["a", "b", "c", "d"].map(PathBuf::from);
+    let mut picks = Picks {
+        active: true,
+        paths: items.to_vec(),
+        editing: Some(items.to_vec()),
+    };
+    let edit = picks.editing.as_mut().unwrap();
+    move_to(edit, 0, 3);
+    assert_eq!(
+        edit.iter().collect::<Vec<_>>(),
+        [&items[1], &items[2], &items[3], &items[0]]
+    );
+    edit.remove(1);
+    picks.finish(false);
+    assert_eq!(picks.paths, items);
+    picks.editing = Some(items.to_vec());
+    let edit = picks.editing.as_mut().unwrap();
+    move_to(edit, 3, 1);
+    edit.reverse();
+    edit.remove(1);
+    picks.finish(true);
+    let sources = items.iter().map(|p| (p.clone(), "link".into())).collect();
+    assert_eq!(picks.indices(&items, &sources), [2, 3, 0]);
+}
+
+#[test]
+fn drag_in_editor() {
+    use eframe::egui::Event as Input;
+    let ctx = Context::default();
+    let paths = ["first.mp4", "second.mp4", "third.mp4"].map(PathBuf::from);
+    let mut picks = Picks {
+        active: true,
+        paths: paths.to_vec(),
+        editing: Some(paths.to_vec()),
+    };
+    let mut frame = |events: Vec<Input>| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(620., 590.))),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| picks.editor(ctx, Color32::WHITE));
+    };
+    for _ in 0..4 {
+        frame(vec![]);
+    }
+    let handle = |i: usize| {
+        ctx.data_mut(|d| d.get_temp::<Pos2>(Id::new(("test-handle", i))))
+            .unwrap()
+    };
+    let from = handle(0);
+    let to = handle(2) + vec2(60., 0.);
+    let button = |pos, pressed| Input::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame(vec![Input::PointerMoved(from)]);
+    frame(vec![button(from, true)]);
+    frame(vec![Input::PointerMoved(from + vec2(0., 12.))]);
+    frame(vec![Input::PointerMoved(to)]);
+    frame(vec![button(to, false)]);
+    assert_eq!(picks.editing.as_ref().unwrap().last(), Some(&paths[0]));
+    assert_eq!(picks.paths, paths);
 }

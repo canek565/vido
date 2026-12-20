@@ -1042,6 +1042,9 @@ impl eframe::App for Vido {
                 sub,
             );
         }
+        if self.show_history && !self.jobs.confirm_exit {
+            self.library.picks.editor(ctx, hi);
+        }
         self.jobs.exit_dialog(ctx, &self.queue);
     }
 }

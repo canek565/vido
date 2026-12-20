@@ -111,7 +111,8 @@ impl Vido {
             } else {
                 Key::Comma
             };
-            let hotkey = !self.jobs.confirm_exit
+            let hotkey = !self.library.picks.editing()
+                && !self.jobs.confirm_exit
                 && !self.jobs.list
                 && !self.jobs.show
                 && ui.input_mut(|i| i.consume_key(Modifiers::CTRL, key));
