@@ -116,6 +116,9 @@ pub struct Manager {
     pub title: String,
     pub show: bool,
     pub closing: bool,
+    pub confirm_exit: bool,
+    pub queue_save_error: bool,
+    pub accepted_save_error: bool,
     pub list: bool,
     pub draft: String,
     input: String,
@@ -130,7 +133,7 @@ impl Manager {
         if waiting.is_empty() {
             self.hold = false;
         }
-        if self.closing || self.active.is_some() {
+        if self.closing || self.confirm_exit || self.active.is_some() {
             return None;
         }
         if self.paused.is_some() {

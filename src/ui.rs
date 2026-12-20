@@ -363,19 +363,28 @@ impl eframe::App for Vido {
         }
     }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        if ctx.input(|i| i.viewport().close_requested()) && self.rx.is_some() {
+        let requested = ctx.input(|i| i.viewport().close_requested());
+        if requested && !self.jobs.closing {
+            self.jobs.request_exit(&self.queue);
+        }
+        if requested && (self.jobs.confirm_exit || self.rx.is_some()) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.jobs.closing = true;
-            let _ = self
-                .jobs
-                .signal
-                .compare_exchange(0, 1, Ordering::Relaxed, Ordering::Relaxed);
         }
         self.tick(ctx);
         if self.jobs.closing {
             if self.rx.is_none() {
-                self.save_queue();
-                ctx.send_viewport_cmd(ViewportCommand::Close);
+                let warned = self.jobs.accepted_save_error;
+                if self.jobs.paused.is_some() || !self.queue.is_empty() {
+                    self.save_queue();
+                }
+                if self.jobs.queue_save_error && !warned {
+                    self.jobs.closing = false;
+                    self.jobs.confirm_exit = true;
+                    ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+                } else {
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                    return;
+                }
             } else {
                 self.status = "Сохраняем очередь…".into();
             }
@@ -485,7 +494,9 @@ impl eframe::App for Vido {
                     self.rx.is_none()
                         && self.jobs.paused.is_none()
                         && self.queue.is_empty()
-                        && self.url.is_empty(),
+                        && self.url.is_empty()
+                        && !self.jobs.exit_risk(&self.queue).any()
+                        && !self.jobs.confirm_exit,
                 );
                 let end = left + width;
                 for (i, label) in ["История", "Настройки"].iter().enumerate() {
@@ -1029,5 +1040,6 @@ impl eframe::App for Vido {
                 }
                 self.show_history = hist;
             });
+        self.jobs.exit_dialog(ctx, &self.queue);
     }
 }

@@ -144,7 +144,9 @@ impl Vido {
     }
     pub fn save_queue(&mut self) {
         let current = self.jobs.active.as_ref().or(self.jobs.paused.as_ref());
-        if let Err(e) = store(&queue_file(), current, &self.queue) {
+        let result = store(&queue_file(), current, &self.queue);
+        self.jobs.queue_save_error = result.is_err();
+        if let Err(e) = result {
             self.error = format!("Не удалось сохранить очередь. {e}");
         }
     }

@@ -89,6 +89,7 @@ fn command(path: PathBuf) -> Command {
     c.creation_flags(0x08000000);
     c
 }
+mod exit;
 mod jobs;
 mod speed;
 use speed::Rate;
