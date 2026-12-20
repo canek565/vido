@@ -92,6 +92,7 @@ pub struct FileActions {
 }
 #[derive(Default)]
 pub struct Library {
+    pub sizes: sizes::Sizes,
     pub actions: FileActions,
     query: String,
     audio: Option<bool>,
@@ -138,13 +139,17 @@ impl FileActions {
 }
 
 pub struct Recent {
+    caption: String,
     path: PathBuf,
     actions: FileActions,
     copied_until: Option<std::time::Instant>,
 }
 impl Recent {
-    pub fn new(path: PathBuf) -> Self {
+    pub fn new(path: PathBuf, bytes: Option<u64>) -> Self {
         Self {
+            caption: bytes
+                .map(|n| format!("{}  •  Последняя загрузка", progress::size(n as f64)))
+                .unwrap_or_else(|| "Последняя загрузка".into()),
             path,
             actions: Default::default(),
             copied_until: None,
@@ -162,9 +167,7 @@ impl Recent {
             ui.vertical(|ui| {
                 ui.set_width(title_width);
                 ui.spacing_mut().item_spacing.y = 2.;
-                ui.add(
-                    Label::new(RichText::new("Последняя загрузка").size(12.).color(hi)).truncate(),
-                );
+                ui.add(Label::new(RichText::new(&self.caption).size(12.).color(hi)).truncate());
                 ui.add(Label::new(name.as_ref()).truncate())
                     .on_hover_text(self.path.display().to_string());
             });
@@ -264,6 +267,7 @@ impl Library {
                 if ui.button("Сбросить").clicked() {
                     self.query.clear();
                     self.audio = None;
+                    self.sizes.largest = false;
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -271,11 +275,7 @@ impl Library {
                 {
                     ui.selectable_value(&mut self.audio, kind, label);
                 }
-                ui.weak(format!(
-                    "{} из {}",
-                    self.matches(entries).len(),
-                    entries.len()
-                ));
+
                 if !self.confirm && ui.button("Очистить всё").clicked() {
                     self.confirm = true;
                 }
@@ -361,7 +361,7 @@ mod tests {
 #[test]
 fn recent_card() {
     let path = PathBuf::from("C:/Музыка/Очень длинное название трека.mp3");
-    let mut card = Recent::new(path.clone());
+    let mut card = Recent::new(path.clone(), Some(12345678));
     assert!(card.listed(&[path]));
     assert!(!card.listed(&[]));
     let ctx = Context::default();

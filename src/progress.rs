@@ -5,7 +5,7 @@ pub struct Progress {
     pub label: String,
     pub fraction: Option<f32>,
 }
-fn size(mut n: f64) -> String {
+pub fn size(mut n: f64) -> String {
     for unit in ["Б", "КиБ", "МиБ", "ГиБ", "ТиБ"] {
         if n < 1024. || unit == "ТиБ" {
             return format!("{n:.1} {unit}");

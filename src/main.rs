@@ -101,7 +101,7 @@ enum Event {
     Stopped(bool),
     Progress(progress::Progress),
     Stage(String),
-    Done(Result<PathBuf, String>),
+    Done(Result<PathBuf, String>, Option<u64>),
 }
 #[cfg(test)]
 fn download(url: String, q: usize, out: PathBuf, tx: &Sender<Event>) -> Result<PathBuf, String> {
@@ -315,7 +315,7 @@ impl Vido {
                         self.jobs.fraction = None;
                         self.status = s;
                     }
-                    Event::Done(r) => {
+                    Event::Done(r, bytes) => {
                         if let Some(job) = self.jobs.active.take() {
                             if let Err(reason) = &r {
                                 self.jobs.failed.push((
@@ -333,7 +333,8 @@ impl Vido {
                             Ok(p) => {
                                 self.status = "Готово • Файл сохранён".into();
                                 self.history.retain(|x| x != &p);
-                                self.recent = Some(library::Recent::new(p.clone()));
+                                self.recent = Some(library::Recent::new(p.clone(), bytes));
+                                self.library.sizes.downloaded(p.clone(), bytes);
                                 self.history.insert(0, p);
                                 self.history.truncate(80);
                                 self.persist()
@@ -365,7 +366,12 @@ impl Vido {
                         let _ = tx.send(Event::Stopped(signal.load(Ordering::Relaxed) == 1));
                         return;
                     }
-                    let _ = tx.send(Event::Done(r));
+                    let bytes = r
+                        .as_ref()
+                        .ok()
+                        .and_then(|p| p.metadata().ok())
+                        .map(|m| m.len());
+                    let _ = tx.send(Event::Done(r, bytes));
                 });
             }
         }
@@ -376,6 +382,7 @@ impl Vido {
 }
 
 mod library;
+mod sizes;
 mod ui;
 mod update;
 fn main() -> eframe::Result {

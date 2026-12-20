@@ -840,7 +840,12 @@ impl eframe::App for Vido {
                         if self.library.toolbar(ui, &mut self.history) {
                             self.persist();
                         }
-                        let matches = self.library.matches(&self.history);
+                        let mut matches = self.library.matches(&self.history);
+                        if !self.history.is_empty() {
+                            self.library.sizes.update(&self.history, ctx);
+                            self.library.sizes.controls(ui, &self.history, &matches);
+                            self.library.sizes.sort(&self.history, &mut matches);
+                        }
                         if matches.is_empty() && !self.history.is_empty() {
                             ui.label("Ничего не найдено. Измените запрос или фильтр.");
                         }
@@ -870,7 +875,9 @@ impl eframe::App for Vido {
                             );
                         }
                         ScrollArea::vertical()
-                            .max_height(screen.height() * 0.56)
+                            .max_height(
+                                (screen.height() - 310.).clamp(130., screen.height() * 0.56),
+                            )
                             .show(ui, |ui| {
                                 for index in matches {
                                     let path = &self.history[index];
@@ -902,11 +909,24 @@ impl eframe::App for Vido {
                                                     .file_stem()
                                                     .unwrap_or_default()
                                                     .to_string_lossy();
-                                                ui.add_sized(
-                                                    [ui.available_width() - 286., 34.],
-                                                    Label::new(name.as_ref()).truncate(),
-                                                )
-                                                .on_hover_text(path.display().to_string());
+                                                let name_width =
+                                                    (ui.available_width() - 286.).max(62.);
+                                                ui.vertical(|ui| {
+                                                    ui.set_width(name_width);
+                                                    ui.spacing_mut().item_spacing.y = 1.;
+                                                    ui.add(Label::new(name.as_ref()).truncate())
+                                                        .on_hover_text(path.display().to_string());
+                                                    let size = self.library.sizes.label(path);
+                                                    ui.add(
+                                                        Label::new(
+                                                            RichText::new(&size)
+                                                                .size(12.)
+                                                                .color(sub),
+                                                        )
+                                                        .truncate(),
+                                                    )
+                                                    .on_hover_text(size);
+                                                });
                                                 let play =
                                                     Button::new(RichText::new("Открыть").color(hi))
                                                         .fill(mix(panel, a, 0.16));
