@@ -298,6 +298,7 @@ impl Vido {
                             self.status = "Загрузка приостановлена".into();
                         } else {
                             self.jobs.active = None;
+                            self.jobs.title.clear();
                             self.status = "Загрузка отменена".into();
                             self.save_queue();
                         }
@@ -341,8 +342,8 @@ impl Vido {
                 }
             }
         }
-        if !self.jobs.closing && self.rx.is_none() && self.jobs.paused.is_none() {
-            if let Some((url, q, out)) = self.queue.pop_front() {
+        if self.rx.is_none() {
+            if let Some((url, q, out)) = self.jobs.next_job(&mut self.queue) {
                 let (tx, rx) = mpsc::channel();
                 self.rx = Some(rx);
                 self.jobs.active = Some((url.clone(), q, out.clone()));

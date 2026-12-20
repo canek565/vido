@@ -98,6 +98,9 @@ pub struct Manager {
     pub fraction: Option<f32>,
     pub failed: Vec<(Job, String, String)>,
     pub paused: Option<Job>,
+    pub hold: bool,
+    resume_requested: bool,
+    clear_count: Option<usize>,
     pub signal: Signal,
     pub title: String,
     pub show: bool,
@@ -112,6 +115,33 @@ pub struct Manager {
     pub details: String,
 }
 impl Manager {
+    pub fn next_job(&mut self, waiting: &mut VecDeque<Job>) -> Option<Job> {
+        if waiting.is_empty() {
+            self.hold = false;
+        }
+        if self.closing || self.active.is_some() {
+            return None;
+        }
+        if self.paused.is_some() {
+            if std::mem::take(&mut self.resume_requested) {
+                return self.paused.take();
+            }
+            return None;
+        }
+        if self.hold {
+            return None;
+        }
+        waiting.pop_front()
+    }
+    fn clear_waiting(&mut self, waiting: &mut VecDeque<Job>) -> bool {
+        if self.clear_count.take() != Some(waiting.len()) {
+            return false;
+        }
+        waiting.clear();
+        self.hold = false;
+        true
+    }
+
     fn retry(&mut self, index: Option<usize>, queue: &mut VecDeque<Job>) {
         if let Some(i) = index {
             queue.push_back(self.failed.remove(i).0);
@@ -204,15 +234,15 @@ impl Vido {
             return;
         }
         ui.horizontal(|ui| {
-            if let Some(job) = self.jobs.paused.clone() {
+            if self.jobs.paused.is_some() {
                 ui.label("Пауза");
                 if ui.button("Продолжить").clicked() {
-                    self.jobs.paused = None;
-                    self.queue.push_front(job);
+                    self.jobs.resume_requested = true;
                     ui.ctx().request_repaint();
                 }
                 if ui.button("Отменить").clicked() {
                     self.jobs.paused = None;
+                    self.jobs.title.clear();
                     self.status = "Отменено".into();
                     self.save_queue();
                     ui.ctx().request_repaint();
@@ -225,8 +255,20 @@ impl Vido {
                     }
                 }
             }
+            if self.jobs.hold && self.jobs.paused.is_none() && self.rx.is_none() {
+                ui.strong("Пауза");
+                if ui.button("Продолжить").clicked() {
+                    self.jobs.hold = false;
+                    ui.ctx().request_repaint();
+                }
+            }
+            let caption = if self.jobs.hold && self.rx.is_some() {
+                "Пауза после текущей"
+            } else {
+                "Очередь"
+            };
             if ui
-                .button(format!("Очередь ({})", self.queue.len()))
+                .button(format!("{caption} ({})", self.queue.len()))
                 .clicked()
             {
                 self.jobs.show = true;
@@ -249,6 +291,7 @@ impl Vido {
         let mut retry = None;
         let mut dismiss = None;
         let mut all = false;
+        let mut clear = false;
         Window::new("Очередь загрузок")
             .open(&mut self.jobs.show)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
@@ -281,6 +324,41 @@ impl Vido {
                 }
                 if self.queue.is_empty() {
                     ui.weak("Нет ожидающих загрузок");
+                } else {
+                    let count = self.queue.len();
+                    if self.jobs.clear_count != Some(count) {
+                        self.jobs.clear_count = None;
+                    }
+                    if self.jobs.clear_count.is_some() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(format!("Убрать ожидающие задачи ({count})?"));
+                            if ui.button("Убрать все").clicked() {
+                                clear = true;
+                            }
+                            if ui.button("Отмена").clicked() {
+                                self.jobs.clear_count = None;
+                            }
+                        });
+                    } else {
+                        ui.horizontal_wrapped(|ui| {
+                            if self.jobs.active.is_some() || self.jobs.paused.is_some() {
+                                ui.checkbox(&mut self.jobs.hold, "Пауза после текущей")
+                                    .on_hover_text(
+                                    "Дождаться окончания текущей задачи и не начинать следующую",
+                                );
+                            } else if self.jobs.hold {
+                                ui.strong("Очередь на паузе");
+                                if ui.button("Продолжить").clicked() {
+                                    self.jobs.hold = false;
+                                    ctx.request_repaint();
+                                }
+                            }
+                            if ui.button("Убрать ожидающие").clicked() {
+                                self.jobs.clear_count = Some(count);
+                            }
+                        });
+                    }
+                    ui.separator();
                 }
                 ScrollArea::vertical().max_height(310.).show(ui, |ui| {
                     if !self.jobs.failed.is_empty() {
@@ -349,6 +427,16 @@ impl Vido {
                     }
                 });
             });
+        if !self.jobs.show || self.queue.is_empty() {
+            self.jobs.clear_count = None;
+        }
+        if clear {
+            if self.jobs.clear_waiting(&mut self.queue) {
+                self.save_queue();
+                ctx.request_repaint();
+            }
+            return;
+        }
         if all || retry.is_some() {
             self.jobs.retry(retry, &mut self.queue);
             self.error.clear();
@@ -370,6 +458,9 @@ impl Vido {
         }
         if let Some(i) = remove {
             self.queue.remove(i);
+            if self.queue.is_empty() {
+                self.jobs.hold = false;
+            }
             self.save_queue();
         }
     }
@@ -472,4 +563,83 @@ fn fixture_preview() {
     let (_cancel, rx) = mpsc::channel();
     let title = preview(&std::env::var("VIDO_FIXTURE").unwrap(), &rx).unwrap();
     assert!(title.contains("fixture"), "{title}");
+}
+
+#[test]
+fn pause_between_jobs() {
+    let job = |i| {
+        (
+            format!("https://example.org/{i}"),
+            4,
+            PathBuf::from("C:/out"),
+        )
+    };
+    let mut m = Manager {
+        active: Some(job(1)),
+        hold: true,
+        ..Default::default()
+    };
+    let mut queue = VecDeque::from([job(2), job(3)]);
+    assert!(m.next_job(&mut queue).is_none());
+    m.paused = m.active.take();
+    assert!(m.next_job(&mut queue).is_none());
+    m.resume_requested = true;
+    assert_eq!(m.next_job(&mut queue), Some(job(1)));
+    queue.push_back(job(4));
+    assert!(m.next_job(&mut queue).is_none());
+    assert_eq!(queue.len(), 3);
+    m.hold = false;
+    assert_eq!(m.next_job(&mut queue), Some(job(2)));
+    m.closing = true;
+    assert!(m.next_job(&mut queue).is_none());
+}
+#[test]
+fn clear_only_confirmed_waiting() {
+    let job = (
+        "https://example.org/1".to_owned(),
+        4,
+        PathBuf::from("C:/out"),
+    );
+    let mut m = Manager {
+        paused: Some(job.clone()),
+        hold: true,
+        clear_count: Some(2),
+        ..Default::default()
+    };
+    let mut queue = VecDeque::from([("https://example.org/2".to_owned(), 8, job.2.clone())]);
+    assert!(!m.clear_waiting(&mut queue));
+    assert_eq!(queue.len(), 1);
+    m.clear_count = Some(1);
+    assert!(m.clear_waiting(&mut queue));
+    assert_eq!(m.paused, Some(job));
+    assert!(queue.is_empty() && !m.hold);
+}
+
+#[test]
+#[ignore = "Requires packaged helpers and a local HTTP media fixture"]
+fn fixture_queue_hold() {
+    let root = helpers()
+        .parent()
+        .unwrap()
+        .join(format!("queue-hold-{}", std::process::id()));
+    let url = std::env::var("VIDO_FIXTURE").unwrap();
+    let mut queue = VecDeque::from([
+        (url.clone(), 4, root.join("video")),
+        (url, MP3, root.join("audio")),
+    ]);
+    let mut manager = Manager::default();
+    let (tx, _rx) = mpsc::channel();
+    let first = manager.next_job(&mut queue).unwrap();
+    manager.active = Some(first.clone());
+    manager.hold = true;
+    assert!(download(first.0, first.1, first.2, &tx).unwrap().is_file());
+    manager.active = None;
+    assert!(manager.next_job(&mut queue).is_none());
+    assert!(!root.join("audio").exists());
+    manager.hold = false;
+    let second = manager.next_job(&mut queue).unwrap();
+    assert!(download(second.0, second.1, second.2, &tx)
+        .unwrap()
+        .is_file());
+    assert!(queue.is_empty());
 }

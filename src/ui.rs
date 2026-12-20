@@ -667,7 +667,10 @@ impl eframe::App for Vido {
                                     if self.q != before {
                                         self.persist();
                                     }
-                                    let label = if self.rx.is_some() || self.jobs.paused.is_some() {
+                                    let label = if self.rx.is_some()
+                                        || self.jobs.paused.is_some()
+                                        || self.jobs.hold
+                                    {
                                         "Добавить в очередь"
                                     } else if self.q == MP3 {
                                         "Скачать MP3"
@@ -743,6 +746,7 @@ impl eframe::App for Vido {
                             });
                         if self.rx.is_none()
                             && self.jobs.paused.is_none()
+                            && !self.jobs.hold
                             && self.jobs.details.is_empty()
                         {
                             ui.add_space(if compact { 0. } else { 9. });
