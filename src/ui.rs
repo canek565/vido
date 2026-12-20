@@ -430,8 +430,10 @@ impl eframe::App for Vido {
                 let width = (screen.width() - 64.).min(738.);
                 let left = screen.center().x - width / 2.;
                 let p = ui.painter().clone();
-                let compact =
-                    screen.height() < 640. || self.rx.is_some() || self.jobs.paused.is_some();
+                let compact = screen.height() < 640.
+                    || self.rx.is_some()
+                    || self.jobs.paused.is_some()
+                    || self.recent.is_some();
                 let shift = ((screen.height() - 670.) * 0.28).clamp(0., 105.);
                 let time = ctx.input(|i| i.time) as f32;
                 scene(&p, screen.translate(vec2(0., shift)), bg, a, compact, time);
@@ -744,7 +746,21 @@ impl eframe::App for Vido {
                                     }
                                 }
                             });
-                        if self.rx.is_none()
+                        if let Some(recent) = &mut self.recent {
+                            let hide = Frame::new()
+                                .fill(panel)
+                                .stroke(Stroke::new(1.0_f32, line))
+                                .corner_radius(15)
+                                .inner_margin(12)
+                                .show(ui, |ui| {
+                                    ui.set_width(width - 26.);
+                                    recent.show(ui, hi)
+                                })
+                                .inner;
+                            if hide {
+                                self.recent = None;
+                            }
+                        } else if self.rx.is_none()
                             && self.jobs.paused.is_none()
                             && !self.jobs.hold
                             && self.jobs.details.is_empty()
@@ -901,7 +917,11 @@ impl eframe::App for Vido {
                                                     )
                                                     .clicked()
                                                 {
-                                                    self.library.open(ctx, path.clone(), true);
+                                                    self.library.actions.open(
+                                                        ctx,
+                                                        path.clone(),
+                                                        true,
+                                                    );
                                                 }
                                                 if ui
                                                     .add_sized([72., 34.], Button::new("Убрать"))
@@ -914,7 +934,11 @@ impl eframe::App for Vido {
                                                     .add_sized([96., 34.], Button::new("Показать"))
                                                     .clicked()
                                                 {
-                                                    self.library.open(ctx, path.clone(), false);
+                                                    self.library.actions.open(
+                                                        ctx,
+                                                        path.clone(),
+                                                        false,
+                                                    );
                                                 }
                                             });
                                         });
@@ -925,6 +949,13 @@ impl eframe::App for Vido {
                             self.persist();
                         }
                     });
+                if self
+                    .recent
+                    .as_ref()
+                    .is_some_and(|r| !r.listed(&self.history))
+                {
+                    self.recent = None;
+                }
                 self.show_history = hist;
                 if !hist {
                     self.library = Default::default();

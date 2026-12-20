@@ -86,16 +86,20 @@ fn launch(path: &Path, play: bool) -> Result<(), &'static str> {
 }
 
 #[derive(Default)]
-pub struct Library {
+pub struct FileActions {
     pending: Option<Receiver<Result<(), &'static str>>>,
     message: Option<&'static str>,
+}
+#[derive(Default)]
+pub struct Library {
+    pub actions: FileActions,
     query: String,
     audio: Option<bool>,
     confirm: bool,
     undo: Option<(usize, PathBuf)>,
 }
 
-impl Library {
+impl FileActions {
     pub fn open(&mut self, ctx: &Context, path: PathBuf, play: bool) {
         if self.pending.is_some() {
             return;
@@ -110,6 +114,107 @@ impl Library {
             ctx.request_repaint();
         });
     }
+    fn feedback(&mut self, ui: &mut Ui) {
+        if let Some(rx) = &self.pending {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => {
+                    ui.weak("Открываем файл…");
+                }
+                result => {
+                    self.pending = None;
+                    self.message = result.unwrap_or(Err("Не удалось открыть файл")).err();
+                }
+            }
+        }
+        if let Some(msg) = self.message {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(ui.visuals().error_fg_color, msg);
+                if ui.button("Закрыть").clicked() {
+                    self.message = None;
+                }
+            });
+        }
+    }
+}
+
+pub struct Recent {
+    path: PathBuf,
+    actions: FileActions,
+    copied_until: Option<std::time::Instant>,
+}
+impl Recent {
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            actions: Default::default(),
+            copied_until: None,
+        }
+    }
+    pub fn listed(&self, history: &[PathBuf]) -> bool {
+        history.contains(&self.path)
+    }
+    pub fn show(&mut self, ui: &mut Ui, hi: Color32) -> bool {
+        let mut hide = false;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.;
+            let name = self.path.file_name().unwrap_or_default().to_string_lossy();
+            let title_width = (ui.available_width() - 322.).max(80.);
+            ui.vertical(|ui| {
+                ui.set_width(title_width);
+                ui.spacing_mut().item_spacing.y = 2.;
+                ui.add(
+                    Label::new(RichText::new("Последняя загрузка").size(12.).color(hi)).truncate(),
+                );
+                ui.add(Label::new(name.as_ref()).truncate())
+                    .on_hover_text(self.path.display().to_string());
+            });
+            for (label, play) in [("Открыть", true), ("Показать", false)] {
+                if ui
+                    .add_enabled(
+                        self.actions.pending.is_none(),
+                        Button::new(label).min_size(vec2(78., 32.)),
+                    )
+                    .on_hover_text(if play {
+                        "Открыть в проигрывателе"
+                    } else {
+                        "Выделить в Проводнике"
+                    })
+                    .clicked()
+                {
+                    self.actions.open(ui.ctx(), self.path.clone(), play);
+                }
+            }
+            let copied = self
+                .copied_until
+                .is_some_and(|t| std::time::Instant::now() < t);
+            if ui
+                .add_sized(
+                    [96., 32.],
+                    Button::new(if copied {
+                        "Скопировано"
+                    } else {
+                        "Копировать"
+                    }),
+                )
+                .on_hover_text("Скопировать полный путь к файлу")
+                .clicked()
+            {
+                ui.ctx().copy_text(self.path.display().to_string());
+                let duration = std::time::Duration::from_secs(2);
+                self.copied_until = Some(std::time::Instant::now() + duration);
+                ui.ctx().request_repaint_after(duration);
+            }
+            hide = ui
+                .add_sized([26., 32.], Button::new("×").frame(false))
+                .on_hover_text("Скрыть карточку")
+                .clicked();
+        });
+        self.actions.feedback(ui);
+        hide
+    }
+}
+
+impl Library {
     pub fn matches(&self, entries: &[PathBuf]) -> Vec<usize> {
         let q = self.query.trim().to_lowercase();
         entries
@@ -149,25 +254,7 @@ impl Library {
     }
     pub fn toolbar(&mut self, ui: &mut Ui, entries: &mut Vec<PathBuf>) -> bool {
         let mut changed = false;
-        if let Some(rx) = &self.pending {
-            match rx.try_recv() {
-                Err(mpsc::TryRecvError::Empty) => {
-                    ui.weak("Открываем файл…");
-                }
-                result => {
-                    self.pending = None;
-                    self.message = result.unwrap_or(Err("Не удалось открыть файл")).err();
-                }
-            }
-        }
-        if let Some(msg) = self.message {
-            ui.horizontal_wrapped(|ui| {
-                ui.colored_label(ui.visuals().error_fg_color, msg);
-                if ui.button("Закрыть").clicked() {
-                    self.message = None;
-                }
-            });
-        }
+        self.actions.feedback(ui);
         if !entries.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_sized(
@@ -268,5 +355,29 @@ mod tests {
         items.insert(0, "b.mp3".into());
         l.restore(&mut items);
         assert_eq!(items.len(), 2);
+    }
+}
+
+#[test]
+fn recent_card() {
+    let path = PathBuf::from("C:/Музыка/Очень длинное название трека.mp3");
+    let mut card = Recent::new(path.clone());
+    assert!(card.listed(&[path]));
+    assert!(!card.listed(&[]));
+    let ctx = Context::default();
+    for width in [450., 530., 710.] {
+        let _ = ctx.run(RawInput::default(), |ctx| {
+            CentralPanel::default().show(ctx, |ui| {
+                let row = ui.scope(|ui| {
+                    ui.set_width(width);
+                    assert!(!card.show(ui, Color32::WHITE));
+                });
+                assert!(
+                    row.response.rect.width() <= width + 1.,
+                    "{width} -> {:?}",
+                    row.response.rect
+                );
+            });
+        });
     }
 }

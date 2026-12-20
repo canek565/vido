@@ -266,6 +266,7 @@ struct Vido {
     jobs: Manager,
     show_history: bool,
     library: library::Library,
+    recent: Option<library::Recent>,
     show_themes: bool,
     updates: update::Updates,
     url: String,
@@ -332,6 +333,7 @@ impl Vido {
                             Ok(p) => {
                                 self.status = "Готово • Файл сохранён".into();
                                 self.history.retain(|x| x != &p);
+                                self.recent = Some(library::Recent::new(p.clone()));
                                 self.history.insert(0, p);
                                 self.history.truncate(80);
                                 self.persist()
@@ -404,6 +406,7 @@ fn main() -> eframe::Result {
                 jobs: Manager::configured(),
                 show_history: false,
                 library: Default::default(),
+                recent: None,
                 show_themes: false,
                 updates: Default::default(),
                 url: String::new(),
