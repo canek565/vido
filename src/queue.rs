@@ -202,7 +202,7 @@ impl Vido {
                 if self.jobs.private {
                     ui.strong("Без истории · Очередь не восстановится после выхода");
                 }
-                ui.label("Вставьте по одной ссылке на строку. Повторы будут пропущены.");
+                self.jobs.import_bar(ui);
                 ScrollArea::vertical()
                     .id_salt("paste-list")
                     .max_height(178.)
@@ -225,7 +225,7 @@ impl Vido {
                         });
                     if ui.button("Вставить").clicked() {
                         if let Ok(s) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
-                            self.jobs.draft = s;
+                            self.jobs.append_links(&s);
                         }
                     }
                 });
@@ -261,7 +261,7 @@ impl Vido {
                 };
                 submit = ui
                     .add_enabled(
-                        n > 0,
+                        n > 0 && !self.jobs.import.busy(),
                         Button::new(
                             RichText::new(format!("Добавить в очередь  ·  {n}"))
                                 .color(Color32::WHITE),
@@ -281,6 +281,9 @@ impl Vido {
                 self.jobs.draft = std::mem::take(&mut self.url);
             }
             self.url = prev;
+        }
+        if !open {
+            self.jobs.import.cancel();
         }
         self.jobs.list = open;
     }

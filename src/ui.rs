@@ -615,7 +615,7 @@ impl eframe::App for Vido {
                                                     .and_then(|mut b| b.get_text())
                                                 {
                                                     if s.trim().lines().count() > 1 {
-                                                        self.jobs.draft = s;
+                                                        self.jobs.append_links(&s);
                                                         self.jobs.list = true;
                                                     } else {
                                                         self.url = s.trim().into();
@@ -757,6 +757,13 @@ impl eframe::App for Vido {
                         }
                     },
                 );
+                if ctx.input(|i| !i.raw.dropped_files.is_empty()) && !self.jobs.confirm_exit {
+                    self.jobs.show=false;
+                    if self.show_history { self.library.reset_view(); }
+                    self.show_history=false;
+                    self.show_themes=false;
+                }
+                self.jobs.handle_txt(ctx);
                 self.jobs_window(ctx, width);
                 self.list_window(ctx, width);
                 let mut changed = false;
@@ -994,6 +1001,28 @@ impl eframe::App for Vido {
                 }
                 self.show_history = hist;
             });
+        if !self.jobs.confirm_exit && ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+            let layer = ctx.layer_painter(LayerId::new(Order::Tooltip, Id::new("txt-drop")));
+            let screen = ctx.screen_rect();
+            layer.rect_filled(screen, 0, Color32::from_black_alpha(155));
+            let area = Rect::from_center_size(screen.center(), vec2(396., 108.));
+            layer.rect_filled(area, 18, panel);
+            layer.rect_stroke(area, 18, Stroke::new(2.0_f32, hi), StrokeKind::Inside);
+            layer.text(
+                area.center() - vec2(0., 13.),
+                Align2::CENTER_CENTER,
+                "Отпустите TXT со ссылками",
+                bold(19.),
+                fg,
+            );
+            layer.text(
+                area.center() + vec2(0., 16.),
+                Align2::CENTER_CENTER,
+                "Сначала откроется список для проверки",
+                FontId::proportional(14.),
+                sub,
+            );
+        }
         self.jobs.exit_dialog(ctx, &self.queue);
     }
 }

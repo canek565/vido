@@ -90,6 +90,7 @@ fn command(path: PathBuf) -> Command {
     c
 }
 mod exit;
+mod import;
 mod jobs;
 mod speed;
 use speed::Rate;
@@ -476,6 +477,7 @@ fn main() -> eframe::Result {
     };
     let opts = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
+            .with_drag_and_drop(true)
             .with_inner_size([910., 690.])
             .with_min_inner_size([620., 590.])
             .with_icon(icon),

@@ -121,6 +121,7 @@ pub struct Manager {
     pub accepted_save_error: bool,
     pub list: bool,
     pub draft: String,
+    pub import: import::Import,
     input: String,
     since: Option<std::time::Instant>,
     pending: Option<(Sender<()>, Receiver<Option<String>>)>,
