@@ -1,7 +1,7 @@
 use super::*;
 use std::{io::Read, path::Path};
 
-const LIMIT: usize = 1024 * 1024;
+pub(crate) const LIMIT: usize = 1024 * 1024;
 const ENCODING: &str = "Сохраните TXT в UTF-8 или UTF-16 с меткой порядка байтов.";
 fn decode(data: &[u8]) -> Result<String, &'static str> {
     if data.len() > LIMIT {
@@ -41,7 +41,7 @@ fn decode(data: &[u8]) -> Result<String, &'static str> {
     }
     Ok(lines.join("\n"))
 }
-fn read(path: &Path) -> Result<String, &'static str> {
+pub(crate) fn read(path: &Path) -> Result<String, &'static str> {
     if !path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))

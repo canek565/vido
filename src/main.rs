@@ -90,6 +90,7 @@ fn command(path: PathBuf) -> Command {
     c
 }
 mod exit;
+mod export;
 mod import;
 mod jobs;
 mod speed;

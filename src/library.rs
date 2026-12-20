@@ -92,6 +92,7 @@ pub struct FileActions {
 }
 #[derive(Default)]
 pub struct Library {
+    pub export: export::Export,
     pub dates: dates::Dates,
     pub sources: sources::Sources,
     period: dates::Period,

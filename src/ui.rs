@@ -817,6 +817,7 @@ impl eframe::App for Vido {
                 let closing = ctx.input(|i| i.viewport().close_requested()) || self.jobs.closing;
                 self.jobs
                     .observe(if closing { "" } else { self.url.trim() }, ctx);
+                let mut export_draft=None;
                 let mut reuse = None;
                 let mut hist = self.show_history;
                 Window::new("История загрузок")
@@ -837,6 +838,7 @@ impl eframe::App for Vido {
                             self.library.sizes.update(&self.history, ctx);
                             self.library.sizes.controls(ui, &self.history, &matches);
                             self.library.sizes.sort(&self.history, &mut matches);
+                            export_draft=self.library.export.controls(ui,&self.history,&matches,&self.library.sources);
                         }
                         if matches.is_empty() && !self.history.is_empty() {
                             ui.label("Ничего не найдено. Измените запрос или фильтр.");
@@ -868,7 +870,7 @@ impl eframe::App for Vido {
                         }
                         ScrollArea::vertical()
                             .max_height(
-                                (screen.height() - 310.).clamp(130., screen.height() * 0.56),
+                                (screen.height() - 382.).clamp(130., screen.height() * 0.56),
                             )
                             .show(ui, |ui| {
                                 for index in matches {
@@ -990,6 +992,12 @@ impl eframe::App for Vido {
                     .is_some_and(|r| !r.listed(&self.history))
                 {
                     self.recent = None;
+                }
+                if let Some(links)=export_draft{
+                    self.jobs.append_links(&links);
+                    self.jobs.list=true;
+                    hist=false;
+                    ctx.request_repaint();
                 }
                 if let Some(link) = reuse {
                     self.url = link;
