@@ -1,3 +1,5 @@
+#[path = "ui_toolbar.rs"]
+mod toolbar;
 use super::*;
 fn rgb(n: u32) -> Color32 {
     Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8)
@@ -499,55 +501,7 @@ impl eframe::App for Vido {
                         && !self.jobs.confirm_exit,
                 );
                 let end = left + width;
-                for (i, label) in ["История", "Настройки"].iter().enumerate() {
-                    let b = Rect::from_center_size(
-                        pos2(screen.right() - 87. - i as f32 * 124., top),
-                        vec2(114., 38.),
-                    );
-                    let res = ui
-                        .interact(b, Id::new(("top", i)), Sense::click())
-                        .on_hover_cursor(CursorIcon::PointingHand);
-                    p.rect_filled(
-                        b,
-                        13,
-                        if res.hovered() {
-                            mix(panel, a, 0.18)
-                        } else {
-                            panel
-                        },
-                    );
-                    p.rect_stroke(b, 13, Stroke::new(1.0f32, line), StrokeKind::Inside);
-                    let mid = b.left_center() + vec2(25., 0.);
-                    if i == 0 {
-                        p.circle_stroke(mid, 8., Stroke::new(1.6_f32, hi));
-                        p.add(Shape::line(
-                            vec![mid - vec2(0., 5.), mid, mid + vec2(4., 2.)],
-                            Stroke::new(1.6_f32, hi),
-                        ));
-                    } else {
-                        p.circle_filled(mid, 9., hi);
-                        p.circle_filled(mid + vec2(3., -2.), 6.5, panel);
-                    }
-                    p.text(
-                        b.center() + vec2(11., -1.),
-                        Align2::CENTER_CENTER,
-                        label,
-                        FontId::proportional(if i == 1 { 13. } else { 15. }),
-                        fg,
-                    );
-                    if res.clicked() {
-                        if i == 0 {
-                            self.show_themes = false;
-                            self.show_history = true
-                        } else {
-                            if self.show_history {
-                                self.library.reset_view();
-                            }
-                            self.show_history = false;
-                            self.show_themes = true
-                        }
-                    }
-                }
+                self.toolbar_buttons(ui, screen, top, [panel, a, hi, fg, line]);
                 let y = screen.top() + shift + if compact { 177. } else { 232. };
                 let size = (width * 0.071).clamp(30., 47.);
                 let mut job = text::LayoutJob::default();
