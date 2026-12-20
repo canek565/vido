@@ -38,6 +38,11 @@ Name: "{userdesktop}\Vido"; Filename: "{app}\Vido.exe"
 Name: "{userprograms}\Vido"; Filename: "{app}\Vido.exe"
 
 #endif
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\vido"; ValueType: string; ValueData: "URL:Vido"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\vido"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\vido\shell\open\command"; ValueType: string; ValueData: """{app}\Vido.exe"" ""%1"""
+
 [Run]
 Filename: "{app}\Vido.exe"; Flags: nowait; Check: ReopenVido
 Filename: "{app}\Vido.exe"; Description: "Запустить Vido"; Flags: postinstall nowait skipifsilent

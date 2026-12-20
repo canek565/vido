@@ -79,7 +79,7 @@ impl Export {
             ));
             ui.add_enabled_ui(n > 0, |ui| {
                 if ui
-                    .button("Сохранить TXT")
+                    .button(crate::tr("Сохранить TXT"))
                     .on_hover_text("Только уникальные ссылки из текущей выборки")
                     .clicked()
                 {
@@ -96,7 +96,7 @@ impl Export {
                     }
                 }
                 if ui
-                    .button("Копировать")
+                    .button(crate::tr("Копировать"))
                     .on_hover_text("Скопировать ссылки по одной на строку")
                     .clicked()
                 {
@@ -121,7 +121,7 @@ impl Export {
                     Ok(msg) => ui.label(msg),
                     Err(msg) => ui.colored_label(ui.visuals().error_fg_color, msg),
                 };
-                dismiss = ui.button("Закрыть").clicked();
+                dismiss = ui.button(crate::tr("Закрыть")).clicked();
             });
             if dismiss {
                 self.feedback = None;

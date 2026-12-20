@@ -20,6 +20,7 @@ impl Manager {
                 .active
                 .iter()
                 .chain(self.paused.iter())
+                .chain(self.workers.iter().map(|w| &w.job))
                 .chain(queue.iter())
                 .filter(|job| job.3)
                 .count(),
@@ -57,7 +58,7 @@ impl Manager {
         let response = Modal::new(Id::new("confirm-exit")).show(ctx, |ui| {
             ui.set_width(380.);
             ui.spacing_mut().item_spacing = vec2(10., 12.);
-            ui.heading("Закрыть Vido?");
+            ui.heading(crate::tr("Закрыть Vido?"));
             if risk.save_error {
                 ui.colored_label(
                     ui.visuals().error_fg_color,
@@ -89,8 +90,12 @@ impl Manager {
             }
             ui.weak("Скачанные файлы останутся на диске.");
             ui.horizontal(|ui| {
-                let stay = ui.add_sized([184., 36.], Button::new("Остаться")).clicked();
-                let exit = ui.add_sized([184., 36.], Button::new("Выйти")).clicked();
+                let stay = ui
+                    .add_sized([184., 36.], Button::new(crate::tr("Остаться")))
+                    .clicked();
+                let exit = ui
+                    .add_sized([184., 36.], Button::new(crate::tr("Выйти")))
+                    .clicked();
                 (stay, exit)
             })
             .inner

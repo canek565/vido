@@ -6,6 +6,23 @@ use std::sync::{
 pub type Signal = Arc<AtomicU8>;
 // URL, quality, output folder, session-only flag captured on enqueue.
 pub type Job = (String, usize, PathBuf, bool);
+fn retry_menu(ui: &mut Ui, choice: &mut Option<usize>) -> bool {
+    let mut picked = false;
+    ui.menu_button("▾", |ui| {
+        ui.strong(crate::tr("Повторить в другом качестве"));
+        ui.weak(crate::tr("Папка и приватность сохранятся"));
+        for (i, name) in QUAL.iter().enumerate() {
+            if ui.button(*name).clicked() {
+                *choice = Some(i);
+                picked = true;
+                ui.close_menu();
+            }
+        }
+    })
+    .response
+    .on_hover_text("Сменить качество и повторить");
+    picked
+}
 fn job_label(q: usize, private: bool) -> String {
     if private {
         format!("Без истории · {}", QUAL[q])
@@ -102,6 +119,7 @@ fn preview(url: &str, cancel: &Receiver<()>) -> Option<String> {
 }
 #[derive(Default)]
 pub struct Manager {
+    pub workers: Vec<parallel::Worker>,
     pub private: bool,
     pub rate: Rate,
     pub active_rate: Rate,
@@ -199,7 +217,7 @@ impl Manager {
             if *id == stamp {
                 match result {
                     Ok(()) => {
-                        ui.weak("Ссылки сохранены в TXT");
+                        ui.weak(crate::tr("Ссылки сохранены в TXT"));
                     }
                     Err(msg) => {
                         ui.colored_label(ui.visuals().error_fg_color, msg);
@@ -209,14 +227,27 @@ impl Manager {
         }
     }
 
-    fn retry(&mut self, index: Option<usize>, queue: &mut VecDeque<Job>) {
-        if let Some(i) = index {
-            queue.push_back(self.failed.remove(i).0);
-        } else {
-            queue.extend(self.failed.drain(..).map(|f| f.0));
+    fn retry(&mut self, index: Option<usize>, queue: &mut VecDeque<Job>, quality: Option<usize>) {
+        let mut known: std::collections::HashSet<_> = queue
+            .iter()
+            .chain(self.active.iter())
+            .chain(self.paused.iter())
+            .chain(self.workers.iter().map(|w| &w.job))
+            .map(|j| (queue::key(j), j.3))
+            .collect();
+        for (i, (mut job, title, msg)) in std::mem::take(&mut self.failed).into_iter().enumerate() {
+            if index.is_some_and(|v| i != v) {
+                self.failed.push((job, title, msg));
+                continue;
+            }
+            if let Some(q) = quality {
+                job.1 = q;
+            }
+            if known.insert((queue::key(&job), job.3)) {
+                queue.push_back(job)
+            }
         }
     }
-
     pub fn configured() -> Self {
         Self {
             rate: Rate::load(&settings().with_file_name("rate.txt")),
@@ -297,18 +328,19 @@ impl Vido {
         if self.rx.is_none()
             && self.jobs.paused.is_none()
             && self.queue.is_empty()
+            && self.jobs.workers.is_empty()
             && self.jobs.failed.is_empty()
         {
             return;
         }
         ui.horizontal(|ui| {
             if self.jobs.paused.is_some() {
-                ui.label("Пауза");
-                if ui.button("Продолжить").clicked() {
+                ui.label(crate::tr("Пауза"));
+                if ui.button(crate::tr("Продолжить")).clicked() {
                     self.jobs.resume_requested = true;
                     ui.ctx().request_repaint();
                 }
-                if ui.button("Отменить").clicked() {
+                if ui.button(crate::tr("Отменить")).clicked() {
                     self.jobs.paused = None;
                     self.jobs.title.clear();
                     self.status = "Отменено".into();
@@ -317,26 +349,32 @@ impl Vido {
                 }
             } else if self.rx.is_some() {
                 let live = self.jobs.signal.load(Ordering::Relaxed) == 0;
-                for (i, name) in ["Пауза", "Отменить"].iter().enumerate() {
+                for (i, name) in [crate::tr("Пауза"), crate::tr("Отменить")]
+                    .iter()
+                    .enumerate()
+                {
                     if ui.add_enabled(live, Button::new(*name)).clicked() {
                         self.jobs.signal.store(i as u8 + 1, Ordering::Relaxed);
                     }
                 }
             }
             if self.jobs.hold && self.jobs.paused.is_none() && self.rx.is_none() {
-                ui.strong("Пауза");
-                if ui.button("Продолжить").clicked() {
+                ui.strong(crate::tr("Пауза"));
+                if ui.button(crate::tr("Продолжить")).clicked() {
                     self.jobs.hold = false;
                     ui.ctx().request_repaint();
                 }
             }
             let caption = if self.jobs.hold && self.rx.is_some() {
-                "Пауза после текущей"
+                crate::tr("Пауза после текущей")
             } else {
-                "Очередь"
+                crate::tr("Очередь")
             };
             if ui
-                .button(format!("{caption} ({})", self.queue.len()))
+                .button(format!(
+                    "{caption} ({})",
+                    self.queue.len() + self.jobs.workers.len()
+                ))
                 .clicked()
             {
                 self.jobs.show = true;
@@ -360,21 +398,29 @@ impl Vido {
         let mut retry = None;
         let mut dismiss = None;
         let mut all = false;
+        let mut quality = None;
         let mut clear = false;
-        Window::new("Очередь загрузок")
+        Window::new(crate::tr("Очередь загрузок"))
             .open(&mut open)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
                 ui.set_width(width.min(620.) - 48.);
+                for w in &self.jobs.workers {
+                    w.row(ui);
+                }
                 if let Some((url, q, path, private)) =
                     self.jobs.active.as_ref().or(self.jobs.paused.as_ref())
                 {
                     ui.strong(if self.jobs.paused.is_some() {
-                        "На паузе".to_string()
+                        crate::tr("На паузе").to_string()
                     } else {
-                        format!("Сейчас скачивается  •  {}", self.jobs.active_rate.label())
+                        format!(
+                            "{}  •  {}",
+                            crate::tr("Сейчас скачивается"),
+                            self.jobs.active_rate.label()
+                        )
                     });
                     ui.add(
                         Label::new(format!(
@@ -392,7 +438,7 @@ impl Vido {
                     ui.separator();
                 }
                 if self.queue.is_empty() {
-                    ui.weak("Нет ожидающих загрузок");
+                    ui.weak(crate::tr("Нет ожидающих загрузок"));
                 } else {
                     let count = self.queue.len();
                     if self.jobs.clear_count != Some(count) {
@@ -401,28 +447,28 @@ impl Vido {
                     if self.jobs.clear_count.is_some() {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(format!("Убрать ожидающие задачи ({count})?"));
-                            if ui.button("Убрать все").clicked() {
+                            if ui.button(crate::tr("Убрать все")).clicked() {
                                 clear = true;
                             }
-                            if ui.button("Отмена").clicked() {
+                            if ui.button(crate::tr("Отмена")).clicked() {
                                 self.jobs.clear_count = None;
                             }
                         });
                     } else {
                         ui.horizontal_wrapped(|ui| {
                             if self.jobs.active.is_some() || self.jobs.paused.is_some() {
-                                ui.checkbox(&mut self.jobs.hold, "Пауза после текущей")
+                                ui.checkbox(&mut self.jobs.hold, crate::tr("Пауза после текущей"))
                                     .on_hover_text(
                                     "Дождаться окончания текущей задачи и не начинать следующую",
                                 );
                             } else if self.jobs.hold {
-                                ui.strong("Очередь на паузе");
-                                if ui.button("Продолжить").clicked() {
+                                ui.strong(crate::tr("Очередь на паузе"));
+                                if ui.button(crate::tr("Продолжить")).clicked() {
                                     self.jobs.hold = false;
                                     ctx.request_repaint();
                                 }
                             }
-                            if ui.button("Убрать ожидающие").clicked() {
+                            if ui.button(crate::tr("Убрать ожидающие")).clicked() {
                                 self.jobs.clear_count = Some(count);
                             }
                         });
@@ -432,8 +478,13 @@ impl Vido {
                 ScrollArea::vertical().max_height(310.).show(ui, |ui| {
                     if !self.jobs.failed.is_empty() {
                         ui.horizontal(|ui| {
-                            ui.strong(format!("Не удалось · {}", self.jobs.failed.len()));
-                            all = ui.button("Повторить все").clicked();
+                            ui.strong(format!(
+                                "{} · {}",
+                                crate::tr("Не удалось"),
+                                self.jobs.failed.len()
+                            ));
+                            all = ui.button(crate::tr("Повторить все")).clicked()
+                                || retry_menu(ui, &mut quality);
                         });
                         ui.horizontal_wrapped(|ui| self.jobs.save_failed_button(ui));
                         for (i, ((url, q, path, private), title, reason)) in
@@ -442,7 +493,7 @@ impl Vido {
                             ui.push_id(("failed", i), |ui| {
                                 ui.horizontal(|ui| {
                                     ui.add_sized(
-                                        [ui.available_width() - 188., 30.],
+                                        [ui.available_width() - 220., 30.],
                                         Label::new(format!(
                                             "{}  •  {}",
                                             job_label(*q, *private),
@@ -455,10 +506,12 @@ impl Vido {
                                         url,
                                         path.display()
                                     ));
-                                    if ui.button("Повторить").clicked() {
+                                    if ui.button(crate::tr("Повторить")).clicked()
+                                        || retry_menu(ui, &mut quality)
+                                    {
                                         retry = Some(i);
                                     }
-                                    if ui.button("Убрать").clicked() {
+                                    if ui.button(crate::tr("Убрать")).clicked() {
                                         dismiss = Some(i);
                                     }
                                 });
@@ -475,7 +528,7 @@ impl Vido {
                             });
                         }
                         if !self.queue.is_empty() {
-                            ui.strong("Ожидают загрузки");
+                            ui.strong(crate::tr("Ожидают загрузки"));
                         }
                     }
 
@@ -496,10 +549,13 @@ impl Vido {
                                 url,
                                 path.display()
                             ));
-                            if ui.add_enabled(i > 0, Button::new("Следующим")).clicked() {
+                            if ui
+                                .add_enabled(i > 0, Button::new(crate::tr("Следующим")))
+                                .clicked()
+                            {
                                 next = Some(i);
                             }
-                            if ui.button("Убрать").clicked() {
+                            if ui.button(crate::tr("Убрать")).clicked() {
                                 remove = Some(i);
                             }
                         });
@@ -518,13 +574,13 @@ impl Vido {
             return;
         }
         if all || retry.is_some() {
-            self.jobs.retry(retry, &mut self.queue);
+            self.jobs.retry(retry, &mut self.queue, quality);
             self.error.clear();
             self.save_queue();
             ctx.request_repaint();
         } else if let Some(i) = dismiss {
             self.jobs.failed.remove(i);
-            if self.jobs.failed.is_empty() && self.status == "Загрузка не удалась"
+            if self.jobs.failed.is_empty() && self.status == crate::tr("Загрузка не удалась")
             {
                 self.status.clear();
                 self.error.clear();
@@ -567,6 +623,7 @@ fn real_controls() {
                 &tx,
                 ctl,
                 Rate::default(),
+                Default::default(),
             )
         });
         let mut requested = false;
@@ -611,10 +668,10 @@ fn retry_order_and_settings() {
             .failed
             .push((job.clone(), "title".into(), "error".into()));
     }
-    manager.retry(Some(1), &mut pending);
+    manager.retry(Some(1), &mut pending, None);
     assert_eq!(pending.back(), Some(&jobs[2]));
     assert_eq!(manager.failed.len(), 2);
-    manager.retry(None, &mut pending);
+    manager.retry(None, &mut pending, None);
     assert!(manager.failed.is_empty());
     assert_eq!(pending, [0, 2, 1, 3].map(|i: usize| jobs[i].clone()));
 }
@@ -756,7 +813,7 @@ fn private_preview_and_retry() {
         .push((job.clone(), "title".into(), "error".into()));
     jobs.private = false;
     let mut waiting = VecDeque::new();
-    jobs.retry(None, &mut waiting);
+    jobs.retry(None, &mut waiting, None);
     assert_eq!(jobs.next_job(&mut waiting), Some(job));
 }
 
@@ -783,4 +840,27 @@ fn failed_export_respects_task_privacy_and_order() {
     m.private = false;
     m.failed.truncate(1);
     assert!(m.failed_links().is_empty());
+}
+
+#[test]
+fn changed_retry() {
+    let mut m = Manager::default();
+    let mut q = VecDeque::new();
+    for quality in [1, 2] {
+        m.failed.push((
+            (
+                "https://example.org/x".into(),
+                quality,
+                "original".into(),
+                true,
+            ),
+            String::new(),
+            String::new(),
+        ));
+    }
+    m.retry(None, &mut q, Some(4));
+    assert_eq!(q.len(), 1);
+    assert_eq!(q[0].1, 4);
+    assert!(q[0].3);
+    assert_eq!(q[0].2, PathBuf::from("original"));
 }

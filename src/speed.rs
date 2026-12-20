@@ -22,7 +22,7 @@ impl Rate {
     }
     pub fn label(self) -> String {
         match self.0 {
-            0 => "Без ограничения".into(),
+            0 => crate::tr("Без ограничения").into(),
             n if n < 1024 => format!("{n} КиБ/с"),
             n => format!("{} МиБ/с", n / 1024),
         }
@@ -42,7 +42,7 @@ impl Vido {
     pub fn speed_settings(&mut self, ui: &mut Ui) {
         let previous = self.jobs.rate;
         ui.horizontal(|ui| {
-            ui.strong("Скорость загрузки");
+            ui.strong(crate::tr("Скорость загрузки"));
             ComboBox::from_id_salt("speed-limit")
                 .width(176.)
                 .selected_text(previous.label())
@@ -60,7 +60,9 @@ impl Vido {
         if self.jobs.active.is_some() && self.jobs.active_rate != self.jobs.rate {
             ui.weak("Для текущего файла нажмите «Пауза», затем «Продолжить».");
         } else {
-            ui.weak("Применяется при запуске или возобновлении загрузки.");
+            ui.weak(crate::tr(
+                "Применяется при запуске или возобновлении загрузки.",
+            ));
         }
     }
 }
@@ -100,6 +102,7 @@ fn fixture_limit() {
             &tx,
             Signal::default(),
             Rate(128),
+            Default::default(),
         )
     });
     let mut start = None;

@@ -135,7 +135,7 @@ impl Manager {
         if ui
             .add_enabled(
                 !self.import.busy() && !self.draft.trim().is_empty(),
-                Button::new("Сохранить черновик в TXT"),
+                Button::new(crate::tr("Сохранить черновик в TXT")),
             )
             .on_hover_text(
                 "Записать весь текст в выбранный файл, включая повторы и строки с ошибками",
@@ -155,7 +155,7 @@ impl Manager {
         if let Some((_, result)) = &self.import.saved {
             match result {
                 Ok(()) => {
-                    ui.weak("Копия сохранена в TXT");
+                    ui.weak(crate::tr("Копия сохранена в TXT"));
                 }
                 Err(msg) => {
                     ui.colored_label(ui.visuals().error_fg_color, msg);
@@ -168,13 +168,13 @@ impl Manager {
             if self.import.busy() {
                 ui.spinner();
                 ui.label("Читаем список…");
-                if ui.button("Отмена").clicked() {
+                if ui.button(crate::tr("Отмена")).clicked() {
                     self.import.cancel();
                 }
             } else {
-                if ui.button("Открыть TXT").clicked() {
+                if ui.button(crate::tr("Открыть TXT")).clicked() {
                     if let Some(path) = rfd::FileDialog::new()
-                        .add_filter("Список ссылок", &["txt"])
+                        .add_filter(crate::tr("Список ссылок"), &["txt"])
                         .pick_file()
                     {
                         self.import.start(ui.ctx(), path);
@@ -183,7 +183,9 @@ impl Manager {
                 self.save_draft_button(ui);
             }
         });
-        ui.weak("Можно перетащить TXT в окно. По одной ссылке на строку.");
+        ui.weak(crate::tr(
+            "Можно перетащить TXT в окно. По одной ссылке на строку.",
+        ));
         if let Some(msg) = self.import.error {
             ui.colored_label(ui.visuals().error_fg_color, msg);
         }

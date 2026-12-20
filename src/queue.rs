@@ -89,7 +89,7 @@ pub fn youtube_id(link: &str) -> Option<String> {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
     .then_some(id)
 }
-fn key(job: &Job) -> (String, usize, PathBuf) {
+pub(crate) fn key(job: &Job) -> (String, usize, PathBuf) {
     (
         youtube_id(&job.0)
             .map(|id| format!("yt:{id}"))
@@ -152,7 +152,15 @@ impl Vido {
     }
     pub fn save_queue(&mut self) {
         let current = self.jobs.active.as_ref().or(self.jobs.paused.as_ref());
-        let result = store(&queue_file(), current, &self.queue);
+        let waiting = self
+            .jobs
+            .workers
+            .iter()
+            .map(|w| &w.job)
+            .chain(self.queue.iter())
+            .cloned()
+            .collect();
+        let result = store(&queue_file(), current, &waiting);
         self.jobs.queue_save_error = result.is_err();
         if let Err(e) = result {
             self.error = format!("Не удалось сохранить очередь. {e}");
@@ -164,6 +172,7 @@ impl Vido {
             .active
             .iter()
             .chain(self.jobs.paused.iter())
+            .chain(self.jobs.workers.iter().map(|w| &w.job))
             .chain(self.queue.iter())
             .cloned();
         batch(input, self.q, self.folders.for_quality(self.q), existing)
@@ -172,7 +181,7 @@ impl Vido {
         match self.plan(&self.url) {
             Ok(items) if items.is_empty() => {
                 self.error = if self.url.trim().is_empty() {
-                    "Вставьте ссылку".into()
+                    crate::tr("Вставьте ссылку").into()
                 } else {
                     "Этот ролик уже в очереди с тем же качеством и папкой".into()
                 }
@@ -200,7 +209,7 @@ impl Vido {
         let mut open = self.jobs.list;
         let mut submit = false;
         let mut partial = None;
-        Window::new("Список ссылок")
+        Window::new(crate::tr("Список ссылок"))
             .open(&mut open)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .collapsible(false)
@@ -212,6 +221,7 @@ impl Vido {
                     ui.strong("Без истории · Очередь не восстановится после выхода");
                 }
                 self.jobs.import_bar(ui);
+                self.studio.playlist(ui, &self.jobs.draft);
                 ScrollArea::vertical()
                     .id_salt("paste-list")
                     .max_height(178.)
@@ -224,15 +234,15 @@ impl Vido {
                         );
                     });
                 ui.horizontal(|ui| {
-                    ui.label("Качество");
+                    ui.label(crate::tr("Качество"));
                     ComboBox::from_id_salt("batch-quality")
-                        .selected_text(QUAL[self.q])
+                        .selected_text(crate::tr(QUAL[self.q]))
                         .show_ui(ui, |ui| {
                             for (i, v) in QUAL.iter().enumerate() {
-                                ui.selectable_value(&mut self.q, i, *v);
+                                ui.selectable_value(&mut self.q, i, crate::tr(v));
                             }
                         });
-                    if ui.button("Вставить").clicked() {
+                    if ui.button(crate::tr("Вставить")).clicked() {
                         if let Ok(s) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
                             self.jobs.append_links(&s);
                         }
@@ -278,13 +288,13 @@ impl Vido {
                     }
                 };
                 let label = if partial.is_some() {
-                    format!("Добавить только корректные ссылки  ·  {n}")
+                    format!("{}  ·  {n}", crate::tr("Добавить только корректные ссылки"))
                 } else {
-                    format!("Добавить в очередь  ·  {n}")
+                    format!("{}  ·  {n}", crate::tr("Добавить в очередь"))
                 };
                 submit = ui
                     .add_enabled(
-                        n > 0 && !self.jobs.import.busy(),
+                        n > 0 && !self.jobs.import.busy() && !self.studio.reading_playlist(),
                         Button::new(RichText::new(label).color(Color32::WHITE))
                             .min_size(vec2(ui.available_width(), 38.))
                             .fill(ui.visuals().selection.bg_fill),

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Vido — отправить в загрузки",
+  "version": "1.0.0",
+  "description": "Передать открытую страницу в Vido для Windows.",
+  "permissions": [
+    "activeTab"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Скачать через Vido"
+  }
+}

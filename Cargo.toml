@@ -1,6 +1,6 @@
 [package]
 name = "vido"
-version = "1.10.21"
+version = "1.11.0"
 edition = "2021"
 
 [dependencies]

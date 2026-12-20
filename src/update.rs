@@ -57,7 +57,7 @@ impl Updates {
             self.progress
                 .map_or("Проверка…".into(), |p| format!("Загрузка {p}%"))
         } else if self.failed {
-            "Повторить".into()
+            crate::tr("Повторить").into()
         } else {
             format!("v{VERSION}  ↻")
         };

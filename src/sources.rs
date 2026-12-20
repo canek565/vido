@@ -94,7 +94,11 @@ pub fn row(ui: &mut Ui, link: &str, current: &str) -> bool {
                 "Перенести на главный экран для выбора качества\n{link}"
             ))
             .clicked();
-        if ui.button("Копировать").on_hover_text(link).clicked() {
+        if ui
+            .button(crate::tr("Копировать"))
+            .on_hover_text(link)
+            .clicked()
+        {
             ui.ctx().copy_text(link.to_owned());
         }
     });

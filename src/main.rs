@@ -9,7 +9,12 @@ use std::{
     process::{Command, Stdio},
     sync::mpsc::{self, Receiver, Sender},
 };
-const QUAL: [&str; 9] = [
+mod lang;
+use lang::tr;
+mod browser;
+mod parallel;
+mod studio;
+const QUAL: [&str; 10] = [
     "Лучшее",
     "8K",
     "4K",
@@ -19,6 +24,7 @@ const QUAL: [&str; 9] = [
     "480p",
     "144p",
     "MP3",
+    "WAV",
 ];
 fn default_folder() -> PathBuf {
     dirs::download_dir()
@@ -41,7 +47,7 @@ impl Folders {
         }
     }
     fn for_quality(&self, q: usize) -> &PathBuf {
-        if q == MP3 {
+        if q >= MP3 {
             self.music.as_ref().unwrap_or(&self.main)
         } else {
             &self.main
@@ -108,7 +114,15 @@ enum Event {
 }
 #[cfg(test)]
 fn download(url: String, q: usize, out: PathBuf, tx: &Sender<Event>) -> Result<PathBuf, String> {
-    download_control(url, q, out, tx, Signal::default(), Rate::default())
+    download_control(
+        url,
+        q,
+        out,
+        tx,
+        Signal::default(),
+        Rate::default(),
+        Default::default(),
+    )
 }
 fn download_control(
     url: String,
@@ -117,6 +131,7 @@ fn download_control(
     tx: &Sender<Event>,
     signal: Signal,
     rate: Rate,
+    options: studio::Options,
 ) -> Result<PathBuf, String> {
     let dir = helpers();
     fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -149,17 +164,19 @@ fn download_control(
         .arg(format!("node:{}", dir.join("node.exe").display()));
     rate.apply(&mut c);
     // Set one output template per quality so different sizes can coexist.
-    let template = if q == MP3 {
+    let template = if q > MP3 {
+        "%(title).120s [%(id)s] - WAV.%(ext)s"
+    } else if q >= MP3 {
         "%(title).120s [%(id)s] - MP3.%(ext)s"
     } else {
         "%(title).120s [%(id)s] - %(height)sp.%(ext)s"
     };
-    c.args(["-o", template]);
-    if q == MP3 {
+    options.apply(&mut c, q, template)?;
+    if q >= MP3 {
         c.args([
             "-x",
             "--audio-format",
-            "mp3",
+            if q == MP3 { "mp3" } else { "wav" },
             "--audio-quality",
             "0",
             "-f",
@@ -219,8 +236,8 @@ fn download_control(
             }
             if l.starts_with("PROCESS:") {
                 let _ = events.send(Event::Stage(
-                    if q == MP3 {
-                        "Готовим MP3"
+                    if q >= MP3 {
+                        crate::tr("Готовим аудио")
                     } else {
                         "Обрабатываем видео"
                     }
@@ -247,7 +264,7 @@ fn download_control(
     }
     if ok {
         if let Some(path) = file.filter(|p| p.metadata().is_ok_and(|m| m.len() > 0)) {
-            let _ = tx.send(Event::Stage("Проверяем звук…".into()));
+            let _ = tx.send(Event::Stage(crate::tr("Проверяем звук…").into()));
             let audio = command(dir.join("ffmpeg.exe"))
                 .args(["-v", "error", "-i"])
                 .arg(&path)
@@ -266,6 +283,9 @@ fn download_control(
     })
 }
 struct Vido {
+    inbox: Option<fs::File>,
+    covers: studio::Covers,
+    studio: studio::Studio,
     jobs: Manager,
     show_history: bool,
     library: library::Library,
@@ -301,7 +321,42 @@ impl Vido {
             self.error = format!("Не удалось сохранить историю. {e}");
         }
     }
+
+    fn finish_task(
+        &mut self,
+        r: Result<PathBuf, String>,
+        bytes: Option<u64>,
+        private: bool,
+        source: Option<String>,
+    ) {
+        match r {
+            Ok(_) if private => {
+                self.status = crate::tr("Готово • Файл сохранён без записи в историю").into();
+                self.recent = None;
+            }
+            Ok(p) => {
+                self.studio.notify();
+                self.status = crate::tr("Готово • Файл сохранён").into();
+                self.history.retain(|x| x != &p);
+                self.recent = Some(library::Recent::new(p.clone(), bytes));
+                self.library.sizes.downloaded(p.clone(), bytes);
+                self.library.dates.insert(p.clone(), dates::stamp());
+                self.library.sources.remove(&p);
+                if let Some(link) = source {
+                    self.library.sources.insert(p.clone(), link);
+                }
+                self.history.insert(0, p);
+                self.library.trim(&mut self.history);
+                self.persist()
+            }
+            Err(e) => {
+                self.status = crate::tr("Загрузка не удалась").into();
+                self.error = e
+            }
+        }
+    }
     fn tick(&mut self, ctx: &Context) {
+        self.parallel_tick(ctx);
         if let Some(rx) = &self.rx {
             let events: Vec<_> = rx.try_iter().collect();
             for e in events {
@@ -312,11 +367,11 @@ impl Vido {
                         self.rx = None;
                         if pause {
                             self.jobs.paused = self.jobs.active.take();
-                            self.status = "Загрузка приостановлена".into();
+                            self.status = crate::tr("Загрузка приостановлена").into();
                         } else {
                             self.jobs.active = None;
                             self.jobs.title.clear();
-                            self.status = "Загрузка отменена".into();
+                            self.status = crate::tr("Загрузка отменена").into();
                             self.save_queue();
                         }
                     }
@@ -347,35 +402,17 @@ impl Vido {
                         self.jobs.fraction = None;
                         self.rx = None;
                         self.save_queue();
-                        match r {
-                            Ok(_) if private => {
-                                self.status = "Готово • Файл сохранён без записи в историю".into();
-                                self.recent = None;
-                            }
-                            Ok(p) => {
-                                self.status = "Готово • Файл сохранён".into();
-                                self.history.retain(|x| x != &p);
-                                self.recent = Some(library::Recent::new(p.clone(), bytes));
-                                self.library.sizes.downloaded(p.clone(), bytes);
-                                self.library.dates.insert(p.clone(), dates::stamp());
-                                self.library.sources.remove(&p);
-                                if let Some(link) = source {
-                                    self.library.sources.insert(p.clone(), link);
-                                }
-                                self.history.insert(0, p);
-                                self.library.trim(&mut self.history);
-                                self.persist()
-                            }
-                            Err(e) => {
-                                self.status = "Загрузка не удалась".into();
-                                self.error = e
-                            }
-                        }
+                        self.finish_task(r, bytes, private, source);
                     }
                 }
             }
         }
-        if self.rx.is_none() {
+        if self.rx.is_none()
+            && self.jobs.workers.len() < self.studio.parallel
+            && !self
+                .jobs
+                .collides(self.jobs.paused.as_ref().or(self.queue.front()))
+        {
             if let Some((url, q, out, private)) = self.jobs.next_job(&mut self.queue) {
                 let (tx, rx) = mpsc::channel();
                 self.rx = Some(rx);
@@ -386,9 +423,10 @@ impl Vido {
                 self.jobs.active_rate = rate;
                 self.jobs.title = url.clone();
                 self.error.clear();
-                self.status = format!("Получаем видео • {}", QUAL[q]);
+                let options = self.studio.options.clone();
+                self.status = format!("{} • {}", crate::tr("Получаем видео"), crate::tr(QUAL[q]));
                 std::thread::spawn(move || {
-                    let r = download_control(url, q, out, &tx, signal.clone(), rate);
+                    let r = download_control(url, q, out, &tx, signal.clone(), rate, options);
                     if r.as_ref().err().is_some_and(|e| e == "stopped") {
                         let _ = tx.send(Event::Stopped(signal.load(Ordering::Relaxed) == 1));
                         return;
@@ -457,6 +495,10 @@ fn read_history(bytes: &[u8]) -> Option<SavedHistory> {
     Some((paths, t, q, stars, Default::default(), Default::default()))
 }
 fn main() -> eframe::Result {
+    lang::load();
+    let Some((inbox, initial)) = browser::start() else {
+        return Ok(());
+    };
     let (history, t, q, favorites, dates, sources) = fs::read(settings())
         .ok()
         .and_then(|b| read_history(&b))
@@ -493,14 +535,17 @@ fn main() -> eframe::Result {
                 .set_pixels_per_point(cc.egui_ctx.pixels_per_point() * 1.05);
             ui::fonts(&cc.egui_ctx);
             let mut app = Vido {
+                studio: studio::Studio::load(),
                 jobs: Manager::configured(),
                 show_history: false,
                 library,
                 recent: None,
                 show_themes: false,
                 updates: Default::default(),
+                inbox,
+                covers: Default::default(),
                 url: String::new(),
-                q: q.min(8),
+                q: q.min(QUAL.len() - 1),
                 theme: ui::theme_index(t),
                 history,
                 folders: Folders::load(&destination_file()),
@@ -509,6 +554,10 @@ fn main() -> eframe::Result {
                 status: String::new(),
                 error: String::new(),
             };
+            if !initial.is_empty() {
+                app.jobs.append_links(&initial);
+                app.jobs.list = true;
+            }
             app.restore_queue();
             Ok(Box::new(app))
         }),
@@ -577,7 +626,7 @@ fn fixture_progress() {
         }
     }
     assert!(file.is_file() && complete);
-    assert_eq!(stages, ["Обрабатываем видео", "Проверяем звук…"]);
+    assert_eq!(stages, ["Обрабатываем видео", crate::tr("Проверяем звук…")]);
 }
 
 #[test]

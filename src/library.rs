@@ -1,7 +1,7 @@
 use super::*;
 use std::path::Path;
 
-fn check_file(path: &Path, play: bool) -> Result<(), &'static str> {
+pub(crate) fn check_file(path: &Path, play: bool) -> Result<(), &'static str> {
     if !path.is_absolute() || path.as_os_str().to_string_lossy().contains('\0') {
         return Err("Некорректный путь к файлу");
     }
@@ -138,7 +138,7 @@ impl FileActions {
         if let Some(msg) = self.message {
             ui.horizontal_wrapped(|ui| {
                 ui.colored_label(ui.visuals().error_fg_color, msg);
-                if ui.button("Закрыть").clicked() {
+                if ui.button(crate::tr("Закрыть")).clicked() {
                     self.message = None;
                 }
             });
@@ -157,7 +157,7 @@ impl Recent {
         Self {
             caption: bytes
                 .map(|n| format!("{}  •  Последняя загрузка", progress::size(n as f64)))
-                .unwrap_or_else(|| "Последняя загрузка".into()),
+                .unwrap_or_else(|| crate::tr("Последняя загрузка").into()),
             path,
             actions: Default::default(),
             copied_until: None,
@@ -179,14 +179,15 @@ impl Recent {
                 ui.add(Label::new(name.as_ref()).truncate())
                     .on_hover_text(self.path.display().to_string());
             });
-            for (label, play) in [("Открыть", true), ("Показать", false)] {
+            for (label, play) in [(crate::tr("Открыть"), true), (crate::tr("Показать"), false)]
+            {
                 if ui
                     .add_enabled(
                         self.actions.pending.is_none(),
                         Button::new(label).min_size(vec2(78., 32.)),
                     )
                     .on_hover_text(if play {
-                        "Открыть в проигрывателе"
+                        crate::tr("Открыть в проигрывателе")
                     } else {
                         "Выделить в Проводнике"
                     })
@@ -202,9 +203,9 @@ impl Recent {
                 .add_sized(
                     [96., 32.],
                     Button::new(if copied {
-                        "Скопировано"
+                        crate::tr("Скопировано")
                     } else {
-                        "Копировать"
+                        crate::tr("Копировать")
                     }),
                 )
                 .on_hover_text("Скопировать полный путь к файлу")
@@ -295,9 +296,9 @@ impl Library {
         response
             .on_hover_cursor(CursorIcon::PointingHand)
             .on_hover_text(if marked {
-                "Убрать из избранного"
+                crate::tr("Убрать из избранного")
             } else {
-                "В избранное"
+                crate::tr("В избранное")
             })
             .clicked()
     }
@@ -369,7 +370,7 @@ impl Library {
             ui.horizontal(|ui| {
                 ui.add_sized(
                     [ui.available_width() - 212., 32.],
-                    TextEdit::singleline(&mut self.query).hint_text("Поиск по названию"),
+                    TextEdit::singleline(&mut self.query).hint_text(crate::tr("Поиск по названию")),
                 );
                 self.period.picker(ui);
                 if ui.button("Сбросить").clicked() {
@@ -381,8 +382,11 @@ impl Library {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                for (kind, label) in [(None, "Все"), (Some(false), "Видео"), (Some(true), "Аудио")]
-                {
+                for (kind, label) in [
+                    (None, crate::tr("Все")),
+                    (Some(false), crate::tr("Видео")),
+                    (Some(true), "Аудио"),
+                ] {
                     ui.selectable_value(&mut self.audio, kind, label);
                 }
 
@@ -393,7 +397,9 @@ impl Library {
                 if !self.confirm && self.picks.button(ui) {
                     self.export = Default::default();
                 }
-                if !self.picks.active && !self.confirm && ui.button("Очистить…").clicked()
+                if !self.picks.active
+                    && !self.confirm
+                    && ui.button(crate::tr("Очистить…")).clicked()
                 {
                     self.include_favorites = false;
                     self.confirm = true;
@@ -402,15 +408,15 @@ impl Library {
         }
         if self.confirm {
             ui.horizontal_wrapped(|ui| {
-                ui.label("Очистить историю? Файлы останутся на диске.");
+                ui.label(crate::tr("Очистить историю? Файлы останутся на диске."));
                 if !self.favorites.is_empty() {
                     ui.checkbox(&mut self.include_favorites, "Включая избранное");
                 }
-                if ui.button("Очистить").clicked() {
+                if ui.button(crate::tr("Очистить")).clicked() {
                     self.clear_history(entries);
                     changed = true;
                 }
-                if ui.button("Отмена").clicked() {
+                if ui.button(crate::tr("Отмена")).clicked() {
                     self.confirm = false;
                 }
             });

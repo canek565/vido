@@ -11,9 +11,9 @@ pub struct Picks {
 impl Picks {
     pub fn button(&mut self, ui: &mut Ui) -> bool {
         let label = if self.active {
-            "Завершить выбор"
+            crate::tr("Завершить выбор")
         } else {
-            "Выбрать"
+            crate::tr("Выбрать")
         };
         if ui
             .selectable_label(self.active, label)
@@ -76,7 +76,7 @@ impl Picks {
                     .on_hover_text("Скрытые фильтрами записи тоже войдут в подборку");
             }
             if ui
-                .button("Выбрать найденные")
+                .button(crate::tr("Выбрать найденные"))
                 .on_hover_text("Добавить показанные записи со ссылками в текущем порядке")
                 .clicked()
             {
@@ -84,7 +84,7 @@ impl Picks {
                 indices = self.indices(entries, sources);
             }
             if ui
-                .add_enabled(!indices.is_empty(), Button::new("Снять все"))
+                .add_enabled(!indices.is_empty(), Button::new(crate::tr("Снять все")))
                 .clicked()
             {
                 self.paths.clear();
@@ -254,7 +254,7 @@ impl Picks {
                 ui.heading(format!("Порядок подборки · {}", paths.len()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
-                        .add_enabled(paths.len() > 1, Button::new("Развернуть"))
+                        .add_enabled(paths.len() > 1, Button::new(crate::tr("Развернуть")))
                         .on_hover_text("Поменять порядок на обратный")
                         .clicked()
                     {
@@ -266,8 +266,18 @@ impl Picks {
 
             ui.horizontal(|ui| {
                 for (forward, label, tip, key) in [
-                    (false, "Назад", "Отменить действие (Ctrl+Z)", Key::Z),
-                    (true, "Вперёд", "Повторить действие (Ctrl+Y)", Key::Y),
+                    (
+                        false,
+                        crate::tr("Назад"),
+                        "Отменить действие (Ctrl+Z)",
+                        Key::Z,
+                    ),
+                    (
+                        true,
+                        crate::tr("Вперёд"),
+                        "Повторить действие (Ctrl+Y)",
+                        Key::Y,
+                    ),
                 ] {
                     let stack = if forward {
                         &self.history.redo
@@ -371,9 +381,11 @@ impl Picks {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                let cancel = ui.add_sized([220., 36.], Button::new("Отмена")).clicked();
+                let cancel = ui
+                    .add_sized([220., 36.], Button::new(crate::tr("Отмена")))
+                    .clicked();
                 let apply = ui
-                    .add_sized([220., 36.], Button::new("Применить"))
+                    .add_sized([220., 36.], Button::new(crate::tr("Применить")))
                     .clicked();
                 (cancel, apply)
             })

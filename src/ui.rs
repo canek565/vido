@@ -154,7 +154,7 @@ impl Vido {
             dirs::download_dir().unwrap_or_else(default_folder)
         };
         let title = if music {
-            "Куда сохранять MP3?"
+            "Куда сохранять MP3 / WAV?"
         } else if self.folders.music.is_some() {
             "Куда сохранять видео?"
         } else {
@@ -173,12 +173,12 @@ impl Vido {
     }
     fn music_settings(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            ui.strong("MP3");
+            ui.strong("MP3 / WAV");
             if ui
                 .button(if self.folders.music.is_some() {
-                    "Сменить папку"
+                    crate::tr("Сменить папку")
                 } else {
-                    "Выбрать отдельную папку"
+                    crate::tr("Выбрать отдельную папку")
                 })
                 .clicked()
             {
@@ -186,8 +186,8 @@ impl Vido {
             }
             if self.folders.music.is_some()
                 && ui
-                    .button("Вместе с видео")
-                    .on_hover_text("Только для новых загрузок")
+                    .button(crate::tr("Вместе с видео"))
+                    .on_hover_text(crate::tr("Только для новых загрузок"))
                     .clicked()
             {
                 if let Err(e) = self.folders.reset_music(&destination_file()) {
@@ -203,14 +203,14 @@ impl Vido {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.;
             let separate = self.folders.music.is_some();
-            let music = separate && self.q == MP3;
+            let music = separate && self.q >= MP3;
             ui.label(
                 RichText::new(if music {
                     "MP3"
                 } else if separate {
-                    "Видео"
+                    crate::tr("Видео")
                 } else {
-                    "Папка"
+                    crate::tr("Папка")
                 })
                 .color(sub)
                 .size(14.),
@@ -228,9 +228,16 @@ impl Vido {
                 .on_hover_text(label.as_ref());
             let choose = ui.add_sized(
                 [135., 32.],
-                Button::new(RichText::new("Выбрать папку").font(bold(14.)).color(hi)),
+                Button::new(
+                    RichText::new(crate::tr("Выбрать папку"))
+                        .font(bold(14.))
+                        .color(hi),
+                ),
             );
-            let browse = ui.add_sized([86., 32.], Button::new(RichText::new("Открыть").size(14.)));
+            let browse = ui.add_sized(
+                [86., 32.],
+                Button::new(RichText::new(crate::tr("Открыть")).size(14.)),
+            );
             if open.clicked() || browse.clicked() {
                 if let Err(e) = fs::create_dir_all(destination)
                     .and_then(|_| Command::new("explorer.exe").arg(destination).spawn())
@@ -280,9 +287,9 @@ fn theme_picker(ui: &mut Ui, selected: &mut usize) -> bool {
                 ui.set_width(218.);
                 ui.label(
                     RichText::new(if light {
-                        "Светлые"
+                        crate::tr("Светлые")
                     } else {
-                        "Тёмные"
+                        crate::tr("Тёмные")
                     })
                     .font(bold(15.)),
                 );
@@ -360,21 +367,26 @@ fn theme_preferences() {
 }
 impl eframe::App for Vido {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        if self.rx.is_none() && self.queue.is_empty() {
+        if self.jobs.workers.is_empty() && self.rx.is_none() && self.queue.is_empty() {
             self.updates.install();
         }
     }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        browser::poll(&mut self.inbox, ctx, &mut self.jobs, &mut self.url);
+        self.studio
+            .poll(ctx, &mut self.url, &mut self.jobs, &mut self.error);
         let requested = ctx.input(|i| i.viewport().close_requested());
         if requested && !self.jobs.closing {
             self.jobs.request_exit(&self.queue);
         }
-        if requested && (self.jobs.confirm_exit || self.rx.is_some()) {
+        if requested
+            && (self.jobs.confirm_exit || self.rx.is_some() || !self.jobs.workers.is_empty())
+        {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
         }
         self.tick(ctx);
         if self.jobs.closing {
-            if self.rx.is_none() {
+            if self.rx.is_none() && self.jobs.workers.is_empty() {
                 let warned = self.jobs.accepted_save_error;
                 if self.jobs.paused.is_some() || !self.queue.is_empty() {
                     self.save_queue();
@@ -392,15 +404,13 @@ impl eframe::App for Vido {
             }
         }
 
-        let (_, light, accent, base, surface) = THEMES[self.theme];
-        let a = rgb(accent);
-        let bg = rgb(base);
-        let panel = rgb(surface);
-        let [field, fg, sub, line] = if self.theme < 3 {
-            [0x0e0d19, 0xf7f6ff, 0xabaec6, 0x35374e].map(rgb)
-        } else if self.theme == 3 {
-            [0xf3f6fd, 0x162443, 0x536480, 0xd6deed].map(rgb)
-        } else {
+        let theme = self.studio.theme(ctx, self.theme);
+        let (_, light, accent, base, surface) = THEMES[theme];
+        let [a, bg, panel] = self
+            .studio
+            .colors(ctx, [rgb(accent), rgb(base), rgb(surface)]);
+        let light = self.studio.light(light);
+        let [field, fg, sub, line] = {
             let fg = if light { rgb(0x1b2131) } else { rgb(0xfafaff) };
             [
                 mix(bg, panel, 0.32),
@@ -447,7 +457,7 @@ impl eframe::App for Vido {
                     || self.recent.is_some();
                 let shift = ((screen.height() - 670.) * 0.28).clamp(0., 105.);
                 let time = ctx.input(|i| i.time) as f32;
-                scene(&p, screen.translate(vec2(0., shift)), bg, a, compact, time);
+                scene(&p, screen.translate(vec2(0., shift)), bg, a, compact, time); self.studio.background(&p,screen,bg);
                 if ctx.input(|i| i.focused) {
                     ctx.request_repaint_after(std::time::Duration::from_millis(48));
                 }
@@ -494,7 +504,7 @@ impl eframe::App for Vido {
                     Rect::from_min_size(pos2(logo.x + 110., top - 14.), vec2(128., 28.)),
                     sub,
                     self.rx.is_none()
-                        && self.jobs.paused.is_none()
+                        && self.jobs.workers.is_empty() && self.jobs.paused.is_none()
                         && self.queue.is_empty()
                         && self.url.is_empty()
                         && !self.jobs.exit_risk(&self.queue).any()
@@ -505,7 +515,7 @@ impl eframe::App for Vido {
                 let y = screen.top() + shift + if compact { 177. } else { 232. };
                 let size = (width * 0.071).clamp(30., 47.);
                 let mut job = text::LayoutJob::default();
-                for (s, col) in [("Скачать ", fg), ("видео", hi), (" по ссылке", fg)]
+                for (s, col) in [(crate::tr("Скачать "), fg), (crate::tr("видео"), hi), (crate::tr(" по ссылке"), fg)]
                 {
                     job.append(
                         s,
@@ -533,7 +543,7 @@ impl eframe::App for Vido {
                     if self.jobs.private {
                         "Без истории · Новые задачи не сохраняются после выхода"
                     } else {
-                        "Вставьте ссылку, выберите качество и скачайте видео"
+                        crate::tr("Вставьте ссылку, выберите качество и скачайте видео")
                     },
                     FontId::proportional(if compact { 15. } else { 17. }),
                     sub,
@@ -548,7 +558,7 @@ impl eframe::App for Vido {
                         ui.spacing_mut().item_spacing = vec2(12., 12.);
                         ui.style_mut().override_font_id = Some(FontId::proportional(15.));
                         Frame::new()
-                            .fill(panel)
+                            .fill(self.studio.panel(panel))
                             .corner_radius(20)
                             .stroke(Stroke::new(1.0f32, line))
                             .inner_margin(18)
@@ -584,7 +594,7 @@ impl eframe::App for Vido {
                                                     .frame(false)
                                                     .vertical_align(Align::Center)
                                                     .hint_text(
-                                                        RichText::new("Вставьте ссылку на видео")
+                                                        RichText::new(crate::tr("Вставьте ссылку на видео"))
                                                             .color(sub),
                                                     )
                                                     .font(FontId::proportional(16.)),
@@ -592,17 +602,17 @@ impl eframe::App for Vido {
                                             enter = res.lost_focus()
                                                 && ui.input(|i| i.key_pressed(Key::Enter));
                                             if ui
-                                                .add_sized([96., 38.], Button::new("Список"))
-                                                .on_hover_text("Добавить несколько ссылок")
+                                                .add_sized([96., 38.], Button::new(crate::tr("Список")))
+                                                .on_hover_text(crate::tr("Добавить несколько ссылок"))
                                                 .clicked()
                                             {
-                                                self.jobs.list = true;
+                                                if studio::playlist_url(self.url.trim()){self.jobs.append_links(&self.url);self.url.clear();}self.jobs.list = true;
                                             }
                                             if ui
                                                 .add_sized(
                                                     [108., 38.],
                                                     Button::new(
-                                                        RichText::new("Вставить")
+                                                        RichText::new(crate::tr("Вставить"))
                                                             .color(hi)
                                                             .font(bold(14.)),
                                                     )
@@ -631,11 +641,11 @@ impl eframe::App for Vido {
                                     let before = self.q;
                                     ComboBox::from_id_salt("quality")
                                         .width((width * 0.34).max(195.))
-                                        .selected_text(QUAL[self.q])
+                                        .selected_text(crate::tr(QUAL[self.q]))
                                         .show_ui(ui, |ui| {
                                             ui.spacing_mut().interact_size.y = 29.;
                                             for (i, s) in QUAL.iter().enumerate() {
-                                                ui.selectable_value(&mut self.q, i, *s);
+                                                ui.selectable_value(&mut self.q, i, crate::tr(s));
                                             }
                                         });
                                     if self.q != before {
@@ -645,11 +655,11 @@ impl eframe::App for Vido {
                                         || self.jobs.paused.is_some()
                                         || self.jobs.hold
                                     {
-                                        "Добавить в очередь"
-                                    } else if self.q == MP3 {
-                                        "Скачать MP3"
+                                        crate::tr("Добавить в очередь")
+                                    } else if self.q >= MP3 {
+                                        if self.q==MP3 {crate::tr("Скачать MP3")} else {crate::tr("Скачать WAV")}
                                     } else {
-                                        "Скачать видео"
+                                        crate::tr("Скачать видео")
                                     };
                                     let (r, b) = ui.allocate_exact_size(
                                         vec2(ui.available_width(), 48.),
@@ -678,7 +688,7 @@ impl eframe::App for Vido {
                                         Color32::WHITE,
                                     );
                                     if b.clicked() || enter {
-                                        self.enqueue(ctx);
+                                        if studio::playlist_url(self.url.trim())&&self.url.contains("/playlist?"){self.jobs.append_links(&self.url);self.url.clear();self.jobs.list=true;}else{self.enqueue(ctx);}
                                     }
                                 });
                                 self.destination_row(ui, hi, sub);
@@ -720,7 +730,7 @@ impl eframe::App for Vido {
                             });
                         if let Some(recent) = &mut self.recent {
                             let hide = Frame::new()
-                                .fill(panel)
+                                .fill(self.studio.panel(panel))
                                 .stroke(Stroke::new(1.0_f32, line))
                                 .corner_radius(15)
                                 .inner_margin(12)
@@ -741,7 +751,7 @@ impl eframe::App for Vido {
                             ui.vertical_centered(|ui| {
                                 ui.label(
                                     RichText::new(
-                                        "До 8K     •     Без регистрации     •     Видео и MP3",
+                                        crate::tr("До 8K     •     Без регистрации     •     Видео и аудио"),
                                     )
                                     .color(hi)
                                     .font(bold(14.)),
@@ -768,24 +778,30 @@ impl eframe::App for Vido {
                 self.list_window(ctx, width);
                 let mut changed = false;
                 let mut settings_open = self.show_themes;
-                Window::new("Настройки")
+                Window::new(crate::tr("Настройки"))
                     .open(&mut settings_open)
                     .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                     .resizable(false)
                     .collapsible(false)
                     .show(ctx, |ui| {
-                        if ui.checkbox(&mut self.jobs.private, "Без истории до закрытия Vido").changed() {
+                        ui.set_width(465.);
+                        let height=(screen.height()-170.).clamp(335.,440.);
+                        ui.set_min_height(height+50.);
+                        self.studio.tabs(ui);
+                        ScrollArea::vertical().id_salt(("preferences",self.studio.tab)).max_height(height).show(ui,|ui| {
+                        if self.studio.tab!=0 { self.studio.preferences(ui); return; }
+ if ui.checkbox(&mut self.jobs.private, crate::tr("Без истории до закрытия Vido")).changed() {
                             if self.jobs.private { self.recent = None; }
                             ctx.request_repaint();
                         }
                         if self.jobs.private {
-                            ui.weak("Новые задачи не попадут в историю и не восстановятся после выхода.");
-                            ui.weak("Файлы остаются на диске. Предпросмотр отключён.");
+                            ui.weak(crate::tr("Новые задачи не попадут в историю и не восстановятся после выхода."));
+                            ui.weak(crate::tr("Файлы остаются на диске. Предпросмотр отключён."));
                         }
                         if ui
                             .add_enabled(
                                 !self.jobs.private,
-                                Checkbox::new(&mut self.jobs.auto_preview, "Предпросмотр ссылок"),
+                                Checkbox::new(&mut self.jobs.auto_preview, crate::tr("Предпросмотр ссылок")),
                             )
                             .on_hover_text(
                                 "Запрашивать название, автора и длительность до скачивания",
@@ -801,12 +817,8 @@ impl eframe::App for Vido {
                         ui.separator();
                         self.music_settings(ui);
                         ui.separator();
-                        ui.strong("Темы оформления");
-                        ScrollArea::vertical()
-                            .id_salt("theme-scroll")
-                            .max_height((screen.height() - 360.).max(135.))
-                            .show(ui, |ui| {
-                                changed = theme_picker(ui, &mut self.theme);
+                        ui.strong(crate::tr("Темы оформления"));
+                        changed = theme_picker(ui, &mut self.theme);
                             });
                     });
                 self.show_themes = settings_open;
@@ -820,7 +832,7 @@ impl eframe::App for Vido {
                 let mut export_draft=None;
                 let mut reuse = None;
                 let mut hist = self.show_history;
-                Window::new("История загрузок")
+                Window::new(crate::tr("История загрузок"))
                     .open(&mut hist)
                     .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                     .resizable(false)
@@ -870,7 +882,7 @@ impl eframe::App for Vido {
                             p.text(
                                 c + vec2(0., if r.height() > 100. { 24. } else { 0. }),
                                 Align2::CENTER_CENTER,
-                                "Здесь появятся скачанные файлы",
+                                crate::tr("Здесь появятся скачанные файлы"),
                                 FontId::proportional(15.),
                                 sub,
                             );
@@ -887,7 +899,7 @@ impl eframe::App for Vido {
                                         continue;
                                     }
                                     Frame::new()
-                                        .fill(panel)
+                                        .fill(self.studio.panel(panel))
                                         .corner_radius(13)
                                         .inner_margin(12)
                                         .show(ui, |ui| {
@@ -913,7 +925,7 @@ impl eframe::App for Vido {
                                                     bold(12.),
                                                     hi,
                                                 );
-                                                let name = path
+                                                self.covers.draw(ui,path,r); let name = path
                                                     .file_stem()
                                                     .unwrap_or_default()
                                                     .to_string_lossy();
@@ -947,7 +959,7 @@ impl eframe::App for Vido {
                                                     .on_hover_text(size);
                                                 });
                                                 let play =
-                                                    Button::new(RichText::new("Открыть").color(hi))
+                                                    Button::new(RichText::new(crate::tr("Открыть")).color(hi))
                                                         .fill(mix(panel, a, 0.16));
                                                 if ui
                                                     .add_sized([82., 34.], play)
@@ -963,14 +975,14 @@ impl eframe::App for Vido {
                                                     );
                                                 }
                                                 if ui
-                                                    .add_sized([72., 34.], Button::new("Убрать"))
+                                                    .add_sized([72., 34.], Button::new(crate::tr("Убрать")))
                                                     .on_hover_text("Только из истории")
                                                     .clicked()
                                                 {
                                                     remove = Some(index);
                                                 }
                                                 if ui
-                                                    .add_sized([96., 34.], Button::new("Показать"))
+                                                    .add_sized([96., 34.], Button::new(crate::tr("Показать")))
                                                     .clicked()
                                                 {
                                                     self.library.actions.open(

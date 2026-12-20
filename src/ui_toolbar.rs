@@ -72,8 +72,8 @@ impl Vido {
         let [panel, accent, hi, fg, line] = colors;
         let mut right = screen.right() - 30.;
         for (tool, label, shortcut) in [
-            (Tool::History, "История", "Ctrl+H"),
-            (Tool::Settings, "Настройки", "Ctrl+,"),
+            (Tool::History, crate::tr("История"), "Ctrl+H"),
+            (Tool::Settings, crate::tr("Настройки"), "Ctrl+,"),
         ] {
             let active = if tool == Tool::History {
                 self.show_history
@@ -136,7 +136,7 @@ fn header_layout() {
         let _ = ctx.run(RawInput::default(), |ctx| {
             CentralPanel::default().show(ctx, |ui| {
                 let mut right = 620. / 1.05 - 30.;
-                for label in ["История", "Настройки"] {
+                for label in [crate::tr("История"), crate::tr("Настройки")] {
                     let text = ui.painter().layout_no_wrap(
                         label.into(),
                         FontId::proportional(15.),
