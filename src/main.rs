@@ -282,8 +282,13 @@ struct Vido {
 impl Vido {
     fn persist(&mut self) {
         let p = settings();
-        let data =
-            serde_json::to_vec(&(&self.history, self.theme, self.q, &self.library.favorites));
+        let data = serde_json::to_vec(&(
+            &self.history,
+            self.theme,
+            self.q,
+            &self.library.favorites,
+            &self.library.dates,
+        ));
         let temp = p.with_extension(format!("{}.tmp", std::process::id()));
         let result = fs::create_dir_all(p.parent().unwrap())
             .and_then(|_| fs::write(&temp, data?))
@@ -339,6 +344,7 @@ impl Vido {
                                 self.history.retain(|x| x != &p);
                                 self.recent = Some(library::Recent::new(p.clone(), bytes));
                                 self.library.sizes.downloaded(p.clone(), bytes);
+                                self.library.dates.insert(p.clone(), dates::stamp());
                                 self.history.insert(0, p);
                                 self.library.trim(&mut self.history);
                                 self.persist()
@@ -385,6 +391,7 @@ impl Vido {
     }
 }
 
+mod dates;
 mod library;
 mod sizes;
 mod ui;
@@ -394,22 +401,36 @@ type SavedHistory = (
     usize,
     usize,
     std::collections::HashSet<PathBuf>,
+    dates::Dates,
 );
 fn read_history(bytes: &[u8]) -> Option<SavedHistory> {
     if let Ok(mut saved) = serde_json::from_slice::<SavedHistory>(bytes) {
+        saved.4.retain(|p, _| saved.0.contains(p));
         saved.3.retain(|path| saved.0.contains(path));
         return Some(saved);
     }
-    let (paths, t, q) = serde_json::from_slice(bytes).ok()?;
-    Some((paths, t, q, Default::default()))
+    let (paths, t, q, mut stars): (
+        Vec<PathBuf>,
+        usize,
+        usize,
+        std::collections::HashSet<PathBuf>,
+    ) = serde_json::from_slice(bytes)
+        .or_else(|_| {
+            serde_json::from_slice::<(Vec<PathBuf>, usize, usize)>(bytes)
+                .map(|(p, t, q)| (p, t, q, Default::default()))
+        })
+        .ok()?;
+    stars.retain(|p| paths.contains(p));
+    Some((paths, t, q, stars, Default::default()))
 }
 fn main() -> eframe::Result {
-    let (history, t, q, favorites) = fs::read(settings())
+    let (history, t, q, favorites, dates) = fs::read(settings())
         .ok()
         .and_then(|b| read_history(&b))
-        .unwrap_or((vec![], 0, 4, Default::default()));
+        .unwrap_or((vec![], 0, 4, Default::default(), Default::default()));
     let mut library = library::Library::default();
     library.favorites = favorites;
+    library.dates = dates;
     let icon = IconData {
         rgba: include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba")).to_vec(),
         width: 256,

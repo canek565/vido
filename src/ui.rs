@@ -923,7 +923,18 @@ impl eframe::App for Vido {
                                                     ui.spacing_mut().item_spacing.y = 1.;
                                                     ui.add(Label::new(name.as_ref()).truncate())
                                                         .on_hover_text(path.display().to_string());
-                                                    let size = self.library.sizes.label(path);
+                                                    let date = self
+                                                        .library
+                                                        .dates
+                                                        .get(path)
+                                                        .map_or("Без даты", |(_, s)| {
+                                                            s.as_str()
+                                                        });
+                                                    let size = format!(
+                                                        "{}  •  {}",
+                                                        self.library.sizes.label(path),
+                                                        date
+                                                    );
                                                     ui.add(
                                                         Label::new(
                                                             RichText::new(&size)
