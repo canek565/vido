@@ -824,10 +824,22 @@ impl eframe::App for Vido {
                                                     .unwrap_or_default()
                                                     .to_string_lossy();
                                                 ui.add_sized(
-                                                    [ui.available_width() - 192., 34.],
+                                                    [ui.available_width() - 286., 34.],
                                                     Label::new(name.as_ref()).truncate(),
                                                 )
                                                 .on_hover_text(path.display().to_string());
+                                                let play =
+                                                    Button::new(RichText::new("Открыть").color(hi))
+                                                        .fill(mix(panel, a, 0.16));
+                                                if ui
+                                                    .add_sized([82., 34.], play)
+                                                    .on_hover_text(
+                                                        "Открыть в проигрывателе по умолчанию",
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    self.library.open(ctx, path.clone(), true);
+                                                }
                                                 if ui
                                                     .add_sized([72., 34.], Button::new("Убрать"))
                                                     .on_hover_text("Только из истории")
@@ -839,10 +851,7 @@ impl eframe::App for Vido {
                                                     .add_sized([96., 34.], Button::new("Показать"))
                                                     .clicked()
                                                 {
-                                                    let _ = Command::new("explorer.exe")
-                                                        .arg("/select,")
-                                                        .arg(path)
-                                                        .spawn();
+                                                    self.library.open(ctx, path.clone(), false);
                                                 }
                                             });
                                         });

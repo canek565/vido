@@ -1,7 +1,94 @@
 use super::*;
+use std::path::Path;
+
+fn check_file(path: &Path, play: bool) -> Result<(), &'static str> {
+    if !path.is_absolute() || path.as_os_str().to_string_lossy().contains('\0') {
+        return Err("Некорректный путь к файлу");
+    }
+    if play {
+        let ext = path
+            .extension()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        if !matches!(
+            ext.as_str(),
+            "mp4"
+                | "mkv"
+                | "webm"
+                | "mov"
+                | "avi"
+                | "m4v"
+                | "flv"
+                | "mpeg"
+                | "mpg"
+                | "mp3"
+                | "aac"
+                | "m4a"
+                | "flac"
+                | "ogg"
+                | "opus"
+                | "wav"
+                | "weba"
+        ) {
+            return Err("Для этого формата используйте «Показать»");
+        }
+    }
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err("Файл не найден. Возможно, его переместили или удалили.")
+        }
+        _ => Err("Файл недоступен. Проверьте диск и права доступа."),
+    }
+}
+
+fn launch(path: &Path, play: bool) -> Result<(), &'static str> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            window: isize,
+            verb: *const u16,
+            file: *const u16,
+            args: *const u16,
+            dir: *const u16,
+            show: i32,
+        ) -> isize;
+    }
+    check_file(path, play)?;
+    if !play {
+        return Command::new("explorer.exe")
+            .arg("/select,")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| "Не удалось открыть Проводник");
+    }
+    let file: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+    let verb: Vec<_> = "open".encode_utf16().chain([0]).collect();
+    // Both strings are NUL-terminated and remain valid throughout the call.
+    let result = unsafe {
+        ShellExecuteW(
+            0,
+            verb.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1, // SW_SHOWNORMAL
+        )
+    };
+    if result <= 32 {
+        Err("Не удалось открыть файл. Выберите проигрыватель в Windows.")
+    } else {
+        Ok(())
+    }
+}
 
 #[derive(Default)]
 pub struct Library {
+    pending: Option<Receiver<Result<(), &'static str>>>,
+    message: Option<&'static str>,
     query: String,
     audio: Option<bool>,
     confirm: bool,
@@ -9,6 +96,20 @@ pub struct Library {
 }
 
 impl Library {
+    pub fn open(&mut self, ctx: &Context, path: PathBuf, play: bool) {
+        if self.pending.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        self.pending = Some(rx);
+        self.message = None;
+        ctx.request_repaint();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(launch(&path, play));
+            ctx.request_repaint();
+        });
+    }
     pub fn matches(&self, entries: &[PathBuf]) -> Vec<usize> {
         let q = self.query.trim().to_lowercase();
         entries
@@ -48,6 +149,25 @@ impl Library {
     }
     pub fn toolbar(&mut self, ui: &mut Ui, entries: &mut Vec<PathBuf>) -> bool {
         let mut changed = false;
+        if let Some(rx) = &self.pending {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => {
+                    ui.weak("Открываем файл…");
+                }
+                result => {
+                    self.pending = None;
+                    self.message = result.unwrap_or(Err("Не удалось открыть файл")).err();
+                }
+            }
+        }
+        if let Some(msg) = self.message {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(ui.visuals().error_fg_color, msg);
+                if ui.button("Закрыть").clicked() {
+                    self.message = None;
+                }
+            });
+        }
         if !entries.is_empty() {
             ui.horizontal(|ui| {
                 ui.add_sized(
@@ -102,6 +222,23 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn media_paths() {
+        let dir = std::env::temp_dir().join(format!("vido-media-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let media = dir.join("Видео & звук.MP4");
+        assert!(check_file(&media, true).is_err());
+        fs::write(&media, b"test").unwrap();
+        assert!(check_file(&media, true).is_ok());
+        let other = dir.join("video.mp4.exe");
+        fs::rename(&media, &other).unwrap();
+        assert!(check_file(&media, false).is_err());
+        assert!(check_file(&other, true).is_err());
+        assert!(check_file(&other, false).is_ok());
+        assert!(check_file(&dir, false).is_err());
+        fs::remove_file(other).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
     #[test]
     fn search_and_filter() {
         let items = ["песня/фильм.mp4", "ПЕСНЯ.MP3", "песня.webm"].map(PathBuf::from);
