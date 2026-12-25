@@ -8,9 +8,15 @@
 
 [Прямая ссылка на установщик](https://github.com/canek565/vido/releases/latest/download/Vido-Setup.exe) · [Все версии и контрольные суммы](https://github.com/canek565/vido/releases)
 
-[Скачать для Linux (.deb)](https://github.com/canek565/vido/releases/download/linux-v1.11.3/vido_1.11.3_amd64.deb) · [Архив Linux x86-64](https://github.com/canek565/vido/releases/download/linux-v1.11.3/vido-linux-x86_64.tar.xz) · [APT · pacman · Flatpak · RPM](linux/README.md)
+[Установить Flatpak](https://github.com/canek565/vido/releases/download/linux-v1.11.3/Vido.flatpakref) · [Скачать для Linux (.deb)](https://github.com/canek565/vido/releases/download/linux-v1.11.3/vido_1.11.3_amd64.deb) · [Архив Linux x86-64](https://github.com/canek565/vido/releases/download/linux-v1.11.3/vido-linux-x86_64.tar.xz) · [APT · pacman · Flatpak · RPM](linux/README.md)
 
 </div>
+
+**Linux с Flatpak** · Одна команда для установки и подключения обновлений
+
+```sh
+flatpak install --user --from https://raw.githubusercontent.com/canek565/vido/main/Vido.flatpakref
+```
 
 Vido сохраняет ролики с YouTube, TikTok, Instagram, Reddit и других платформ прямо на компьютер. Вставьте ссылку, выберите качество и нажмите **«Скачать видео»**. Пока файл загружается, можно добавить следующий ролик в очередь.
 

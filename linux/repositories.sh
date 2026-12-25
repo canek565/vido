@@ -13,6 +13,8 @@ mkdir -p "$repo"/{apt,arch,rpm}
 if [ ! -d "$repo/.git" ]; then git init -b packages "$repo"; fi
 gpg --export "$key" >"$repo/vido.gpg"
 gpg --armor --export "$key" >"$repo/vido.asc"
+grep -Fxq "GPGKey=$(base64 -w0 "$repo/vido.gpg")" Vido.flatpakref || { echo "Check Flatpak reference signing key"; exit 1; }
+grep -Fxq "Url=$base/flatpak/" Vido.flatpakref || exit 1
 dpkg-deb -R "$out/vido_${v}_amd64.deb" "$tmp/pkg"
 cd "$tmp/pkg"
 touch usr/lib/vido/managed

@@ -23,6 +23,14 @@ function bump(dir, kind = 'patch', write = false) {
   const next = parts.join('.');
   if (!require('./src/update.cjs').newer('v' + next, current)) throw Error('Invalid version');
   if (write) {
+    for (const name of ['README.md', 'linux/README.md']) {
+      const file = path.join(dir, name);
+      if (!fs.existsSync(file)) continue;
+      const text = fs.readFileSync(file, 'utf8');
+      const updated = text.replace(/(releases\/download\/(?:linux-)?v|vido_)(\d+\.\d+\.\d+)(?=\/|_amd64\.deb)/g,
+        (match, prefix, version) => version === current ? prefix + next : match);
+      if (updated !== text) fs.writeFileSync(file, updated);
+    }
     for (const {file, text, start} of targets) {
       fs.writeFileSync(file, text.slice(0, start) + next + text.slice(start + current.length));
     }

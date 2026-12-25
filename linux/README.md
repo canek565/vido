@@ -10,12 +10,15 @@
 
 ### Flatpak
 
-Для среды Freedesktop 25.08 понадобится подключённый Flathub. Сам Vido распространяется из отдельного источника.
+При установленном Flatpak достаточно одной команды. Подтвердите добавление источника Vido и при необходимости Flathub для среды Freedesktop. Сам Vido распространяется из собственного подписанного репозитория.
 
 ```sh
-flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak remote-add --user --if-not-exists vido https://raw.githubusercontent.com/canek565/vido/packages/vido.flatpakrepo
-flatpak install --user vido io.github.canek565.Vido
+flatpak install --user --from https://raw.githubusercontent.com/canek565/vido/main/Vido.flatpakref
+```
+
+Можно также [скачать Vido.flatpakref](https://github.com/canek565/vido/releases/download/linux-v1.11.3/Vido.flatpakref) и открыть в магазине приложений с поддержкой Flatpak. После установки найдите Vido в меню приложений или запустите из терминала.
+
+```sh
 flatpak run io.github.canek565.Vido
 ```
 
