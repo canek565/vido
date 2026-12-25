@@ -6,6 +6,43 @@ use std::sync::{
 pub type Signal = Arc<AtomicU8>;
 // URL, quality, output folder, session-only flag captured on enqueue.
 pub type Job = (String, usize, PathBuf, bool);
+fn move_waiting(queue: &mut VecDeque<Job>, from: usize, to: usize) -> bool {
+    if from == to || to >= queue.len() {
+        return false;
+    }
+    let Some(job) = queue.remove(from) else {
+        return false;
+    };
+    queue.insert(to, job);
+    true
+}
+
+#[test]
+fn reorder_waiting_jobs() {
+    let jobs = [0, 1, 2, 3].map(|i| {
+        (
+            format!("url{i}"),
+            i,
+            PathBuf::from(format!("dir{i}")),
+            i == 2,
+        )
+    });
+    let mut queue = VecDeque::from(jobs.clone());
+    for (from, to, order) in [
+        (2, 1, [0, 2, 1, 3]),
+        (1, 2, [0, 1, 2, 3]),
+        (0, 3, [1, 2, 3, 0]),
+        (3, 0, [0, 1, 2, 3]),
+    ] {
+        assert!(move_waiting(&mut queue, from, to));
+        assert_eq!(queue, order.map(|i: usize| jobs[i].clone()));
+    }
+    for (from, to) in [(0, 0), (4, 0), (0, 4)] {
+        assert!(!move_waiting(&mut queue, from, to));
+        assert_eq!(queue, jobs);
+    }
+}
+
 fn retry_menu(ui: &mut Ui, choice: &mut Option<usize>) -> bool {
     let mut picked = false;
     ui.menu_button("▾", |ui| {
@@ -404,7 +441,7 @@ impl Vido {
     }
     pub fn jobs_window(&mut self, ctx: &Context, width: f32) {
         let mut remove = None;
-        let mut next = None;
+        let mut movement = None;
         let mut open = self.jobs.show;
         let mut retry = None;
         let mut dismiss = None;
@@ -546,7 +583,7 @@ impl Vido {
                     for (i, (url, q, path, private)) in self.queue.iter().enumerate() {
                         ui.horizontal(|ui| {
                             ui.add_sized(
-                                [ui.available_width() - 210., 36.],
+                                [(ui.available_width() - 240.).max(48.), 36.],
                                 Label::new(format!(
                                     "{}. {}  •  {}",
                                     i + 1,
@@ -564,7 +601,25 @@ impl Vido {
                                 .add_enabled(i > 0, Button::new(crate::tr("Следующим")))
                                 .clicked()
                             {
-                                next = Some(i);
+                                movement = Some((i, 0));
+                            }
+                            if self.queue.len() > 1 {
+                                let last = self.queue.len() - 1;
+                                ui.menu_button("▾", |ui| {
+                                    for (target, label) in [
+                                        (i.saturating_sub(1), "На позицию выше"),
+                                        ((i + 1).min(last), "На позицию ниже"),
+                                        (last, "В конец очереди"),
+                                    ] {
+                                        if ui
+                                            .add_enabled(i != target, Button::new(crate::tr(label)))
+                                            .clicked()
+                                        {
+                                            movement = Some((i, target));
+                                            ui.close_menu();
+                                        }
+                                    }
+                                });
                             }
                             if ui.button(crate::tr("Убрать")).clicked() {
                                 remove = Some(i);
@@ -597,9 +652,8 @@ impl Vido {
                 self.error.clear();
             }
         }
-        if let Some(i) = next {
-            if let Some(job) = self.queue.remove(i) {
-                self.queue.push_front(job);
+        if let Some((from, to)) = movement {
+            if move_waiting(&mut self.queue, from, to) {
                 self.save_queue();
             }
         }

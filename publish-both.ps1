@@ -20,19 +20,20 @@ foreach($os in 'Linux','Windows'){
   }
   $r=(Invoke-RestMethod "$api/releases" -Headers $h) | Where-Object tag_name -eq $tag
   if(!$r){
-    $body=@{tag_name=$tag;target_commitish=$sha;name="Vido $v · $os x86-64";body=$Notes;draft=$true}|ConvertTo-Json
-    $r=Invoke-RestMethod "$api/releases" -Headers $h -Method Post -ContentType 'application/json; charset=utf-8' -Body $body
+    $body=@{tag_name=$tag;target_commitish=$sha;name="Vido $v - $os x86-64";body=$Notes;draft=$true}|ConvertTo-Json
+    $r=Invoke-RestMethod "$api/releases" -Headers $h -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
   }
-  if(!$r.draft -or $r.target_commitish -ne $sha){throw "Unexpected existing release $tag"}
+  if($r.target_commitish -ne $sha){throw "Unexpected existing release $tag"}
   foreach($f in $files){
     $a=$r.assets | Where-Object name -eq $f
+    if(!$a -and !$r.draft){throw "Missing published file $f"}
     if(!$a){
       $a=Invoke-RestMethod ($r.upload_url.Split('{')[0]+'?name='+$f) -Headers $h -Method Post -ContentType application/octet-stream -InFile "$dir/$f" -TimeoutSec 420
     }
     if($a.digest -ne "sha256:$((Get-FileHash "$dir/$f").Hash)"){throw $f}
     "$os $f OK"
   }
-  $drafts+=$r
+  if($r.draft){$drafts+=$r}else{$r.html_url}
 }
 foreach($r in $drafts){
   $latest=if($r.tag_name -like 'linux-*'){'false'}else{'true'}

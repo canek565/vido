@@ -16,7 +16,7 @@
 flatpak install --user --from https://raw.githubusercontent.com/canek565/vido/main/Vido.flatpakref
 ```
 
-Можно также [скачать Vido.flatpakref](https://github.com/canek565/vido/releases/download/linux-v1.11.3/Vido.flatpakref) и открыть в магазине приложений с поддержкой Flatpak. После установки найдите Vido в меню приложений или запустите из терминала.
+Можно также [скачать Vido.flatpakref](https://github.com/canek565/vido/releases/download/linux-v1.11.4/Vido.flatpakref) и открыть в магазине приложений с поддержкой Flatpak. После установки найдите Vido в меню приложений или запустите из терминала.
 
 ```sh
 flatpak run io.github.canek565.Vido
@@ -38,7 +38,9 @@ sudo apt install vido
 
 Обновление — `sudo apt update && sudo apt install --only-upgrade vido`.
 
-### pacman · Arch Linux
+### pacman · CachyOS и Arch Linux
+
+Если Vido уже установлен через Flatpak, обновляйте его командой `flatpak update --user io.github.canek565.Vido`. Для нативной установки через pacman подключите источник один раз. Если раздел `[vido]` уже есть в /etc/pacman.conf, сразу выполните `sudo pacman -Syu vido`.
 
 ```sh
 base=https://raw.githubusercontent.com/canek565/vido/packages
@@ -67,7 +69,7 @@ sudo dnf install vido
 
 ## Установка вручную
 
-В каталоге со скачанным пакетом выполните `sudo apt install ./vido_1.11.3_amd64.deb`. Запустите Vido из меню приложений или командой `vido`. Пакет регистрирует обработчик ссылок vido://. При необходимости выберите его командой `xdg-mime default vido.desktop x-scheme-handler/vido`.
+В каталоге со скачанным пакетом выполните `sudo apt install ./vido_1.11.4_amd64.deb`. Запустите Vido из меню приложений или командой `vido`. Пакет регистрирует обработчик ссылок vido://. При необходимости выберите его командой `xdg-mime default vido.desktop x-scheme-handler/vido`.
 
 Для запуска без установки распакуйте архив командой `tar -xf vido-linux-x86_64.tar.xz`, затем выполните `./vido-linux-x86_64/vido`. Оставьте yt-dlp и node рядом с программой. Системные зависимости из поля Depends в linux/package.sh понадобятся и для архива.
 
