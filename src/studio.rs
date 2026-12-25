@@ -103,10 +103,16 @@ pub struct Studio {
     desktop: desktop::Desktop,
     pending_notice: bool,
 }
+#[cfg(windows)]
 #[link(name = "user32")]
 extern "system" {
     fn GetClipboardSequenceNumber() -> u32;
 }
+#[cfg(target_os = "linux")]
+fn clipboard_sequence() -> u32 {
+    0
+}
+#[cfg(windows)]
 fn clipboard_sequence() -> u32 {
     // This call returns only the change counter, without opening the clipboard.
     unsafe { GetClipboardSequenceNumber() }
@@ -115,7 +121,7 @@ fn path() -> PathBuf {
     settings().with_file_name("studio.json")
 }
 fn image(path: PathBuf, w: usize, h: usize) -> Option<ColorImage> {
-    let data = command(helpers().join("ffmpeg.exe"))
+    let data = command(tool(&helpers(), "ffmpeg"))
         .args([
             "-v",
             "error",
@@ -194,7 +200,7 @@ impl PlaylistRead {
         if !playlist_url(s.trim()) {
             return Err("YouTube URL".into());
         }
-        let mut c = command(helpers().join("yt-dlp.exe"));
+        let mut c = command(tool(&helpers(), "yt-dlp"));
         c.args([
             "--ignore-config",
             "--flat-playlist",
@@ -312,7 +318,7 @@ impl Studio {
                 crate::tr("Основные"),
                 crate::tr("Загрузка"),
                 crate::tr("Дизайн"),
-                "Windows",
+                if cfg!(windows) { "Windows" } else { "Linux" },
             ]
             .iter()
             .enumerate()
@@ -377,7 +383,11 @@ impl Studio {
             2 => {
                 ui.checkbox(
                     &mut self.system,
-                    crate::tr("Светлая или тёмная тема как в Windows"),
+                    if cfg!(windows) {
+                        crate::tr("Светлая или тёмная тема как в Windows")
+                    } else {
+                        "Использовать системную тему"
+                    },
                 );
                 if ui
                     .checkbox(&mut self.glass, crate::tr("Матовое стекло"))
@@ -638,6 +648,7 @@ impl Studio {
                 }
             }
         }
+        #[cfg(windows)]
         if !self.clipboard || jobs.private {
             self.clip_sequence = clipboard_sequence();
         } else if ctx.input(|i| i.focused) && self.checked.elapsed() > Duration::from_millis(500) {
@@ -659,6 +670,35 @@ impl Studio {
                     }
                 }
             }
+        }
+        #[cfg(target_os = "linux")]
+        if self.clipboard
+            && !jobs.private
+            && ctx.input(|i| i.focused)
+            && self.checked.elapsed() > Duration::from_millis(900)
+        {
+            self.checked = Instant::now();
+            if let Ok(v) = arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
+                use std::hash::{DefaultHasher, Hash, Hasher};
+                let mut h = DefaultHasher::new();
+                v.hash(&mut h);
+                let seq = h.finish() as u32;
+                if self.clip_sequence != 0
+                    && seq != self.clip_sequence
+                    && v.len() < 8192
+                    && queue::valid(v.trim())
+                    && url.is_empty()
+                    && !jobs.list
+                    && !ctx.wants_keyboard_input()
+                    && !jobs.closing
+                    && !jobs.confirm_exit
+                {
+                    *url = v.trim().into();
+                }
+                self.clip_sequence = seq;
+            }
+        } else if !self.clipboard || jobs.private {
+            self.clip_sequence = 0;
         }
         if std::mem::take(&mut self.pending_notice) {
             self.desktop.notify(ctx, false);
@@ -745,7 +785,7 @@ impl Covers {
             Stroke::NONE,
         ));
         if click.clicked() && library::check_file(path, true).is_ok() {
-            let _ = command(helpers().join("VidoPlayer.exe")).arg(path).spawn();
+            let _ = open_player(Some(path));
         }
     }
 }

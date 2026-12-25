@@ -1,12 +1,14 @@
 <div align="center">
 
-# Vido для Windows
+# Vido для Windows и Linux
 
 **Видео со звуком, MP3 и WAV по одной ссылке**
 
 [![Скачать Vido для Windows x64](download.svg)](https://github.com/canek565/vido/releases/latest/download/Vido-Setup.exe)
 
 [Прямая ссылка на установщик](https://github.com/canek565/vido/releases/latest/download/Vido-Setup.exe) · [Все версии и контрольные суммы](https://github.com/canek565/vido/releases)
+
+[Скачать для Linux (.deb)](https://github.com/canek565/vido/releases/download/linux-v1.11.2/vido_1.11.2_amd64.deb) · [Архив Linux x86-64](https://github.com/canek565/vido/releases/download/linux-v1.11.2/vido-linux-x86_64.tar.xz) · [Установка и сборка](linux/README.md)
 
 </div>
 

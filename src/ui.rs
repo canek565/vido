@@ -15,11 +15,18 @@ pub fn fonts(ctx: &Context) {
         ("bold", "segoeuib.ttf", FontFamily::Name("bold".into())),
     ] {
         let mut list = d.families[&FontFamily::Proportional].clone();
-        if let Ok(bytes) = fs::read(
-            PathBuf::from(std::env::var_os("WINDIR").unwrap_or_default())
-                .join("Fonts")
-                .join(file),
-        ) {
+        #[cfg(target_os = "linux")]
+        let font = PathBuf::from("/usr/share/fonts/truetype/dejavu").join(if key == "bold" {
+            "DejaVuSans-Bold.ttf"
+        } else {
+            "DejaVuSans.ttf"
+        });
+        #[cfg(windows)]
+        let font = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_default())
+            .join("Fonts")
+            .join(file);
+        let _ = file;
+        if let Ok(bytes) = fs::read(font) {
             d.font_data
                 .insert(key.into(), FontData::from_owned(bytes).into());
             list.insert(0, key.into());
@@ -239,9 +246,15 @@ impl Vido {
                 Button::new(RichText::new(crate::tr("Открыть")).size(14.)),
             );
             if open.clicked() || browse.clicked() {
-                if let Err(e) = fs::create_dir_all(destination)
-                    .and_then(|_| Command::new("explorer.exe").arg(destination).spawn())
-                {
+                if let Err(e) = fs::create_dir_all(destination).and_then(|_| {
+                    Command::new(if cfg!(windows) {
+                        "explorer.exe"
+                    } else {
+                        "xdg-open"
+                    })
+                    .arg(destination)
+                    .spawn()
+                }) {
                     self.error = format!("Не удалось открыть папку. {e}");
                 }
             }
@@ -374,7 +387,7 @@ fn theme_preferences() {
 impl eframe::App for Vido {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         if self.jobs.workers.is_empty() && self.rx.is_none() && self.queue.is_empty() {
-            self.updates.install();
+            self.updates.install(&mut self.inbox);
         }
     }
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
@@ -846,7 +859,7 @@ impl eframe::App for Vido {
                     .show(ctx, |ui| {
                         ui.set_width(width - 40.);
                         ui.spacing_mut().item_spacing = vec2(10., 10.);
-                        if ui.button(tr("Открыть файл в Vido…")).clicked(){if let Err(e)=command(helpers().join("VidoPlayer.exe")).spawn(){self.error=e.to_string();}}
+                        if ui.button(tr("Открыть файл в Vido…")).clicked(){if let Err(e)=open_player(None){self.error=e.to_string();}}
                         let mut remove = None;
                         let mut toggle = None;
                         if self.library.toolbar(ui, &mut self.history) {

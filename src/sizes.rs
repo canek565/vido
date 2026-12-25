@@ -1,8 +1,5 @@
 use super::*;
-use std::{
-    collections::HashMap,
-    path::{Component, Path, Prefix},
-};
+use std::{collections::HashMap, path::Path};
 
 #[derive(Default)]
 pub struct Sizes {
@@ -12,11 +9,20 @@ pub struct Sizes {
 }
 
 fn local_size(path: &Path) -> Option<u64> {
-    // Never probe UNC shares or device paths when opening the history.
-    let Some(Component::Prefix(prefix)) = path.components().next() else {
-        return None;
-    };
-    if !path.is_absolute() || !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        // Never probe UNC shares or device paths when opening the history.
+        let Some(Component::Prefix(prefix)) = path.components().next() else {
+            return None;
+        };
+        if !path.is_absolute()
+            || !matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+        {
+            return None;
+        }
+    }
+    if !path.is_absolute() {
         return None;
     }
     fs::symlink_metadata(path)

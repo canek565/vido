@@ -1,6 +1,13 @@
 use super::*;
+#[cfg(windows)]
+pub type Inbox = fs::File;
+#[cfg(target_os = "linux")]
+pub use crate::linux::browser::*;
+#[cfg(windows)]
 use std::io::{Read, Write};
+#[cfg(windows)]
 use std::os::windows::io::{FromRawHandle, RawHandle};
+#[cfg(windows)]
 #[link(name = "kernel32")]
 extern "system" {
     fn CreateMailslotW(
@@ -10,7 +17,7 @@ extern "system" {
         attributes: *mut std::ffi::c_void,
     ) -> RawHandle;
 }
-fn link(s: &str) -> Option<String> {
+pub(crate) fn link(s: &str) -> Option<String> {
     let u = url::Url::parse(s).ok()?;
     if u.scheme() != "vido" || u.host_str() != Some("add") {
         return None;
@@ -24,6 +31,7 @@ fn link(s: &str) -> Option<String> {
         && s.len() < 8000)
         .then(|| s.into_owned())
 }
+#[cfg(windows)]
 pub fn start() -> Option<(Option<fs::File>, String)> {
     let arg = std::env::args()
         .nth(1)
@@ -50,6 +58,7 @@ pub fn start() -> Option<(Option<fs::File>, String)> {
     }
     Some((Some(unsafe { fs::File::from_raw_handle(h) }), arg))
 }
+#[cfg(windows)]
 pub fn poll(
     file: &mut Option<fs::File>,
     ctx: &Context,

@@ -1,10 +1,9 @@
-#![cfg_attr(not(test), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 use eframe::egui::*;
 use std::{
     collections::VecDeque,
     fs,
     io::{BufRead, BufReader},
-    os::windows::process::CommandExt,
     path::PathBuf,
     process::{Command, Stdio},
     sync::mpsc::{self, Receiver, Sender},
@@ -12,6 +11,15 @@ use std::{
 mod lang;
 use lang::tr;
 mod browser;
+#[cfg(target_os = "linux")]
+use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux::desktop;
+#[cfg(windows)]
 mod desktop;
 mod parallel;
 mod studio;
@@ -91,8 +99,57 @@ fn settings() -> PathBuf {
         .join("Vido")
         .join("history.json")
 }
+fn ffmpeg_location(dir: &std::path::Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        dir.to_path_buf()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::tool(dir, "ffmpeg")
+    }
+}
+fn tool(dir: &std::path::Path, name: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        dir.join(format!("{name}.exe"))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::tool(dir, name)
+    }
+}
+fn open_player(file: Option<&std::path::Path>) -> std::io::Result<()> {
+    #[cfg(windows)]
+    let mut c = command(helpers().join("VidoPlayer.exe"));
+    #[cfg(target_os = "linux")]
+    let mut c = command("mpv".into());
+    #[cfg(target_os = "linux")]
+    let chosen = if file.is_none() {
+        rfd::FileDialog::new().pick_file()
+    } else {
+        None
+    };
+    #[cfg(target_os = "linux")]
+    let file = file.or(chosen.as_deref());
+    #[cfg(target_os = "linux")]
+    if file.is_none() {
+        return Ok(());
+    }
+    if let Some(p) = file {
+        c.arg(p);
+    }
+    let mut child = c.spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
 fn command(path: PathBuf) -> Command {
     let mut c = Command::new(path);
+    #[cfg(target_os = "linux")]
+    c.process_group(0);
+    #[cfg(windows)]
     c.creation_flags(0x08000000);
     c
 }
@@ -136,12 +193,13 @@ fn download_control(
 ) -> Result<PathBuf, String> {
     let dir = helpers();
     fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-    let mut c = command(dir.join("yt-dlp.exe"));
+    let mut c = command(tool(&dir, "yt-dlp"));
     c.current_dir(&out)
         .args([
             "--ignore-config",
             "--no-playlist",
             "--no-simulate",
+            #[cfg(windows)]
             "--windows-filenames",
             "--trim-filenames",
             "145",
@@ -160,9 +218,9 @@ fn download_control(
             "after_move:FILE:%(filepath)s",
             "--ffmpeg-location",
         ])
-        .arg(&dir)
+        .arg(ffmpeg_location(&dir))
         .arg("--js-runtimes")
-        .arg(format!("node:{}", dir.join("node.exe").display()));
+        .arg(format!("node:{}", tool(&dir, "node").display()));
     rate.apply(&mut c);
     // Set one output template per quality so different sizes can coexist.
     let template = if q > MP3 {
@@ -274,7 +332,7 @@ fn download_control(
     if ok {
         if let Some(path) = file.filter(|p| p.metadata().is_ok_and(|m| m.len() > 0)) {
             let _ = tx.send(Event::Stage(crate::tr("Проверяем звук…").into()));
-            let audio = command(dir.join("ffmpeg.exe"))
+            let audio = command(tool(&dir, "ffmpeg"))
                 .args(["-v", "error", "-i"])
                 .arg(&path)
                 .args(["-map", "0:a:0", "-t", "1", "-f", "null", "-"])
@@ -292,7 +350,7 @@ fn download_control(
     })
 }
 struct Vido {
-    inbox: Option<fs::File>,
+    inbox: Option<browser::Inbox>,
     covers: studio::Covers,
     studio: studio::Studio,
     jobs: Manager,
@@ -504,6 +562,8 @@ fn read_history(bytes: &[u8]) -> Option<SavedHistory> {
     Some((paths, t, q, stars, Default::default(), Default::default()))
 }
 fn main() -> eframe::Result {
+    #[cfg(target_os = "linux")]
+    update::launch_updated();
     lang::load();
     let Some((inbox, initial)) = browser::start() else {
         return Ok(());

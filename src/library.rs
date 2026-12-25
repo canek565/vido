@@ -43,6 +43,25 @@ pub(crate) fn check_file(path: &Path, play: bool) -> Result<(), &'static str> {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn launch(path: &Path, play: bool) -> Result<(), &'static str> {
+    check_file(path, play)?;
+    let dest = if play {
+        path
+    } else {
+        path.parent().ok_or("Папка недоступна")?
+    };
+    let mut child = Command::new("xdg-open")
+        .arg(dest)
+        .spawn()
+        .map_err(|_| "Не удалось вызвать xdg-open")?;
+    if child.wait().is_ok_and(|s| s.success()) {
+        Ok(())
+    } else {
+        Err("Не удалось открыть файл или папку")
+    }
+}
+#[cfg(windows)]
 fn launch(path: &Path, play: bool) -> Result<(), &'static str> {
     use std::os::windows::ffi::OsStrExt;
     #[link(name = "shell32")]

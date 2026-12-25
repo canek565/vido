@@ -2,11 +2,16 @@ use super::*;
 use std::time::{Duration, Instant};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 fn cache() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    return dirs::data_local_dir()
+        .unwrap_or_else(|| settings().parent().unwrap().to_owned())
+        .join("vido/linux-x64");
+    #[cfg(windows)]
     settings().parent().unwrap().join("updates")
 }
 fn helper(mode: &str) -> Option<Command> {
     let dir = std::env::current_exe().ok()?.parent()?.to_owned();
-    let mut c = command(dir.join("node.exe"));
+    let mut c = command(dir.join(if cfg!(windows) { "node.exe" } else { "node" }));
     c.current_dir(dir)
         .env_remove("NODE_OPTIONS")
         .env_remove("NODE_PATH")
@@ -115,11 +120,21 @@ impl Updates {
         ui.ctx()
             .request_repaint_after(Duration::from_secs(4 * 3600));
     }
-    pub fn install(&self) {
+    pub fn install(&self, _inbox: &mut Option<browser::Inbox>) {
         let Some(tag) = &self.ready else { return };
         if !helper("verify").is_some_and(|mut c| c.arg(tag).status().is_ok_and(|s| s.success())) {
             return;
         }
+        #[cfg(target_os = "linux")]
+        if self.reopen {
+            drop(_inbox.take());
+            let _ = command(cache().join(tag).join("vido")).spawn();
+        }
+        #[cfg(windows)]
+        self.install_windows(tag);
+    }
+    #[cfg(windows)]
+    fn install_windows(&self, tag: &str) {
         let Some(dir) = std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(PathBuf::from))
@@ -142,4 +157,38 @@ impl Updates {
             .arg(format!("/DIR={}", dir.display()))
             .spawn();
     }
+}
+
+#[cfg(target_os = "linux")]
+fn version(tag: &str) -> Option<[u32; 3]> {
+    tag.strip_prefix('v')?
+        .split('.')
+        .map(str::parse)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?
+        .try_into()
+        .ok()
+}
+
+#[cfg(target_os = "linux")]
+pub fn launch_updated() {
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let Ok(tag) = fs::read_to_string(cache().join("current")) else {
+        return;
+    };
+    if version(&tag) > version(concat!("v", env!("CARGO_PKG_VERSION"))) {
+        let _ = Command::new(cache().join(tag).join("vido"))
+            .args(std::env::args_os().skip(1))
+            .exec();
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn linux_versions() {
+    assert!(version("v1.12.0") > version("v1.9.9"));
+    assert!(version("v1.12.0/../../tmp").is_none());
+    assert!(version("v1.2").is_none());
 }

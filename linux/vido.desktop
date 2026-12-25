@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Vido
+Comment=Video and audio downloader
+Comment[ru]=Загрузка видео и аудио
+Exec=/usr/bin/vido %u
+Icon=vido
+Terminal=false
+Categories=AudioVideo;Video;
+MimeType=x-scheme-handler/vido;
+StartupWMClass=vido

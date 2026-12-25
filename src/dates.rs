@@ -10,6 +10,31 @@ pub fn now() -> u64 {
         .as_secs()
 }
 
+#[cfg(target_os = "linux")]
+pub fn stamp() -> (u64, String) {
+    let timestamp = now();
+    let t = timestamp as libc::time_t;
+    let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
+    // localtime_r initializes the provided tm only on success.
+    unsafe {
+        if libc::localtime_r(&t, local.as_mut_ptr()).is_null() {
+            return (timestamp, String::new());
+        }
+        let v = local.assume_init();
+        (
+            timestamp,
+            format!(
+                "{:02}.{:02}.{:04}  {:02}:{:02}",
+                v.tm_mday,
+                v.tm_mon + 1,
+                v.tm_year + 1900,
+                v.tm_hour,
+                v.tm_min
+            ),
+        )
+    }
+}
+#[cfg(windows)]
 pub fn stamp() -> (u64, String) {
     // SYSTEMTIME is eight consecutive WORD fields in the Windows ABI.
     #[link(name = "kernel32")]

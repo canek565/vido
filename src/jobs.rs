@@ -33,7 +33,9 @@ fn job_label(q: usize, private: bool) -> String {
 pub fn helpers() -> PathBuf {
     #[cfg(test)]
     {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/test-bin")
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/test-bin");
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
     }
     #[cfg(not(test))]
     {
@@ -44,6 +46,15 @@ pub fn helpers() -> PathBuf {
             .to_owned()
     }
 }
+#[cfg(target_os = "linux")]
+pub fn stop(child: &mut std::process::Child) -> bool {
+    if !matches!(child.try_wait(), Ok(None)) {
+        return false;
+    }
+    // Each download is started in its own process group, including FFmpeg.
+    unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) == 0 }
+}
+#[cfg(windows)]
 pub fn stop(child: &mut std::process::Child) -> bool {
     if !matches!(child.try_wait(), Ok(None)) {
         return false;
@@ -60,7 +71,7 @@ fn preview(url: &str, cancel: &Receiver<()>) -> Option<String> {
         return None;
     }
     let dir = helpers();
-    let mut c = command(dir.join("yt-dlp.exe"));
+    let mut c = command(tool(&dir, "yt-dlp"));
     let mut child = c
         .current_dir(&dir)
         .args([
@@ -75,7 +86,7 @@ fn preview(url: &str, cancel: &Receiver<()>) -> Option<String> {
             "utf-8",
             "--js-runtimes",
         ])
-        .arg(format!("node:{}", dir.join("node.exe").display()))
+        .arg(format!("node:{}", tool(&dir, "node").display()))
         .args([
             "--print",
             "%(title)s  •  %(uploader,channel|Автор неизвестен)s  •  %(duration_string|эфир)s",

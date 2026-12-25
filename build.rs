@@ -45,6 +45,9 @@ fn main() {
     }
     ico.resize(ico.len() + 8192, 0);
     fs::write(dir.join("vido.ico"), ico).unwrap();
+    if env::var("CARGO_CFG_TARGET_OS").unwrap() != "windows" {
+        return;
+    }
     fs::write(dir.join("app.rc"), "1 ICON \"vido.ico\"\n").unwrap();
     assert!(Command::new("windres")
         .current_dir(&dir)
