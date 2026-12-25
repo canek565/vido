@@ -83,7 +83,7 @@ pub fn tr(s: &'static str) -> &'static str {
             "Draft changed. Import stopped.",
             "Чернетку змінено. Імпорт зупинено.",
         ),
-        "Поиск по названию" => ("Search by name", "Пошук за назвою"),
+        "Название, сайт или ссылка · Ctrl+F" => ("Title, site or URL · Ctrl+F", "Назва, сайт або посилання · Ctrl+F"),
         "Очистить…" => ("Clear…", "Очистити…"),
         "Очистить историю? Файлы останутся на диске." => (
             "Clear history? Files will stay on disk.",

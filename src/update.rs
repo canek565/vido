@@ -34,6 +34,17 @@ pub struct Updates {
 }
 impl Updates {
     pub fn draw(&mut self, ui: &mut Ui, rect: Rect, color: Color32, idle: bool) {
+        #[cfg(target_os = "linux")]
+        if managed() {
+            ui.put(
+                rect,
+                Hyperlink::from_label_and_url(
+                    format!("v{VERSION} ↗"),
+                    "https://github.com/canek565/vido/blob/main/linux/README.md",
+                ),
+            );
+            return;
+        }
         let ctx = ui.ctx().clone();
         if let Some(rx) = &self.pending {
             let latest = rx.try_iter().last();
@@ -171,7 +182,16 @@ fn version(tag: &str) -> Option<[u32; 3]> {
 }
 
 #[cfg(target_os = "linux")]
+fn managed() -> bool {
+    std::path::Path::new("/.flatpak-info").exists()
+        || std::env::current_exe().is_ok_and(|p| p.with_file_name("managed").exists())
+}
+
+#[cfg(target_os = "linux")]
 pub fn launch_updated() {
+    if managed() {
+        return;
+    }
     if unsafe { libc::geteuid() } == 0 {
         return;
     }

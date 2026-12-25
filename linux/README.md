@@ -2,9 +2,69 @@
 
 Нативное приложение на Rust для X11 и Wayland. Проверено на Debian 13.
 
-## Установка
+## Установка и обновления из репозиториев Vido
 
-В каталоге со скачанным пакетом выполните `sudo apt install ./vido_1.11.2_amd64.deb`. Запустите Vido из меню приложений или командой `vido`. Пакет регистрирует обработчик ссылок vido://. При необходимости выберите его командой `xdg-mime default vido.desktop x-scheme-handler/vido`.
+Выберите один способ. Это собственные репозитории canek565 для x86-64. Подключение выполняется один раз. Установками из репозиториев управляет пакетный менеджер. Встроенное обновление остаётся у переносимой версии и отдельного DEB из Releases.
+
+Отпечаток ключа пакетов — `31746A93D52EBC685753755C153DF65B8C42C0B6`. Перед добавлением ключа проверьте его командой `gpg --show-keys --fingerprint vido.gpg`.
+
+### Flatpak
+
+Для среды Freedesktop 25.08 понадобится подключённый Flathub. Сам Vido распространяется из отдельного источника.
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists vido https://raw.githubusercontent.com/canek565/vido/packages/vido.flatpakrepo
+flatpak install --user vido io.github.canek565.Vido
+flatpak run io.github.canek565.Vido
+```
+
+Обновление — `flatpak update --user io.github.canek565.Vido`. В песочнице доступны Загрузки и Видео. Файлы открываются системным проигрывателем через портал.
+
+### APT · Debian / Ubuntu
+
+```sh
+base=https://raw.githubusercontent.com/canek565/vido/packages
+curl -fsSL "$base/vido.gpg" -o vido.gpg
+gpg --show-keys --fingerprint vido.gpg
+sudo install -Dm644 vido.gpg /etc/apt/keyrings/vido.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/vido.gpg] $base/apt/ ./" | sudo tee /etc/apt/sources.list.d/vido.list
+sudo apt update
+sudo apt install vido
+```
+
+Обновление — `sudo apt update && sudo apt install --only-upgrade vido`.
+
+### pacman · Arch Linux
+
+```sh
+base=https://raw.githubusercontent.com/canek565/vido/packages
+curl -fsSL "$base/vido.gpg" -o vido.gpg
+gpg --show-keys --fingerprint vido.gpg
+sudo pacman-key --add vido.gpg
+sudo pacman-key --lsign-key 31746A93D52EBC685753755C153DF65B8C42C0B6
+printf '\n[vido]\nSigLevel = Required\nServer = %s/arch\n' "$base" | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu
+sudo pacman -S vido
+```
+
+Дальнейшие обновления — `sudo pacman -Syu`.
+
+### RPM · DNF / Zypper
+
+Потребуются доступные в вашем дистрибутиве FFmpeg и mpv. Проверьте отпечаток при импорте ключа.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/canek565/vido/packages/vido.repo -o vido.repo
+sudo install -Dm644 vido.repo /etc/yum.repos.d/vido.repo
+sudo dnf install vido
+```
+
+Обновление — `sudo dnf upgrade vido`. Для Zypper установите тот же файл в `/etc/zypp/repos.d/vido.repo`, затем используйте `sudo zypper refresh && sudo zypper install vido` и `sudo zypper update vido`.
+
+## Установка вручную
+
+В каталоге со скачанным пакетом выполните `sudo apt install ./vido_1.11.3_amd64.deb`. Запустите Vido из меню приложений или командой `vido`. Пакет регистрирует обработчик ссылок vido://. При необходимости выберите его командой `xdg-mime default vido.desktop x-scheme-handler/vido`.
 
 Для запуска без установки распакуйте архив командой `tar -xf vido-linux-x86_64.tar.xz`, затем выполните `./vido-linux-x86_64/vido`. Оставьте yt-dlp и node рядом с программой. Системные зависимости из поля Depends в linux/package.sh понадобятся и для архива.
 

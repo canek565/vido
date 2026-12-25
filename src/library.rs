@@ -324,7 +324,9 @@ impl Library {
 
     pub fn matches(&self, entries: &[PathBuf]) -> Vec<usize> {
         let at = dates::now();
-        let q = self.query.trim().to_lowercase();
+        let raw = self.query.trim();
+        let link = sources::clean(raw);
+        let q = raw.to_lowercase();
         entries
             .iter()
             .enumerate()
@@ -341,11 +343,21 @@ impl Library {
                 (self.period.includes(self.dates.get(p), at)
                     && (!self.only_favorites || self.favorites.contains(p))
                     && self.audio.is_none_or(|a| a == audio)
-                    && p.file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_lowercase()
-                        .contains(&q))
+                    && (q.is_empty() || {
+                        let source = self.sources.get(p);
+                        if let Some(url) = &link {
+                            source == Some(url)
+                        } else {
+                            let name = p
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .to_lowercase();
+                            let url = source.map(|u| u.to_lowercase()).unwrap_or_default();
+                            q.split_whitespace()
+                                .all(|word| name.contains(word) || url.contains(word))
+                        }
+                    }))
                 .then_some(i)
             })
             .collect()
@@ -387,10 +399,14 @@ impl Library {
         self.actions.feedback(ui);
         if !entries.is_empty() {
             ui.horizontal(|ui| {
-                ui.add_sized(
+                let search = ui.add_sized(
                     [ui.available_width() - 212., 32.],
-                    TextEdit::singleline(&mut self.query).hint_text(crate::tr("Поиск по названию")),
+                    TextEdit::singleline(&mut self.query)
+                        .hint_text(crate::tr("Название, сайт или ссылка · Ctrl+F")),
                 );
+                if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
+                    search.request_focus();
+                }
                 self.period.picker(ui);
                 if ui.button("Сбросить").clicked() {
                     self.period = Default::default();
@@ -471,6 +487,25 @@ mod tests {
         assert!(check_file(&dir, false).is_err());
         fs::remove_file(other).unwrap();
         fs::remove_dir(dir).unwrap();
+    }
+    #[test]
+    fn search_sources() {
+        let items = ["Концерт лето.mp4", "Лето.mp3"].map(PathBuf::from);
+        let mut l = Library::default();
+        l.sources.insert(
+            items[0].clone(),
+            sources::clean("https://youtu.be/LXb3EKWsInQ").unwrap(),
+        );
+        for q in [
+            "лето YouTube концерт",
+            "https://youtu.be/LXb3EKWsInQ?si=test",
+            "mp4 концерт",
+        ] {
+            l.query = q.into();
+            assert_eq!(l.matches(&items), [0]);
+        }
+        l.query = "youtube mp3".into();
+        assert!(l.matches(&items).is_empty());
     }
     #[test]
     fn search_and_filter() {
