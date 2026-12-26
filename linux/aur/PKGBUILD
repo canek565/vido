@@ -1,0 +1,36 @@
+# Maintainer: canek565 <282060643+canek565@users.noreply.github.com>
+pkgname=vido-canek565-bin
+pkgver=1.11.4
+pkgrel=1
+pkgdesc='Native Vido video and audio downloader by canek565 with signed per-user updates'
+arch=('x86_64')
+url='https://github.com/canek565/vido'
+license=('LicenseRef-Proprietary' 'GPL-3.0-or-later' 'MIT')
+depends=('glibc' 'gcc-libs' 'ca-certificates' 'ffmpeg' 'mpv' 'xdg-utils' 'libnotify'
+         'libxkbcommon-x11' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland'
+         'libglvnd' 'ttf-dejavu' 'xdg-desktop-portal' 'tar' 'xz')
+options=('!strip' '!debug')
+source=("$pkgname-$pkgver.tar.xz::$url/releases/download/linux-v$pkgver/vido-linux-x86_64.tar.xz")
+sha256sums=('57874fb787a1c5ff35199b6621056087f7bea8da59e003650605ac1fc9e43f06')
+
+package() {
+    cd "$srcdir/vido-linux-x86_64"
+    install -dm755 "$pkgdir/usr/bin" "$pkgdir/opt/vido-canek565"
+    install -m755 vido node yt-dlp "$pkgdir/opt/vido-canek565/"
+    ln -s /opt/vido-canek565/vido "$pkgdir/usr/bin/vido-canek565"
+    install -Dm644 vido.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/vido-canek565.png"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" GPL-3 node.LICENSE yt-dlp.LICENSE
+    install -dm755 "$pkgdir/usr/share/applications"
+    cat >"$pkgdir/usr/share/applications/vido-canek565.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Vido (canek565)
+Exec=vido-canek565 %u
+Icon=vido-canek565
+Terminal=false
+Categories=AudioVideo;Video;
+MimeType=x-scheme-handler/vido;
+StartupWMClass=vido
+DESKTOP
+}

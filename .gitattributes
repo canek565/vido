@@ -1,2 +1,3 @@
 linux/* text eol=lf
 *.flatpakref text eol=lf
+linux/aur/** text eol=lf

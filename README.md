@@ -8,7 +8,7 @@
 
 [Прямая ссылка на установщик](https://github.com/canek565/vido/releases/latest/download/Vido-Setup.exe) · [Все версии и контрольные суммы](https://github.com/canek565/vido/releases)
 
-[Установить Flatpak](https://github.com/canek565/vido/releases/download/linux-v1.11.4/Vido.flatpakref) · [Скачать для Linux (.deb)](https://github.com/canek565/vido/releases/download/linux-v1.11.4/vido_1.11.4_amd64.deb) · [Архив Linux x86-64](https://github.com/canek565/vido/releases/download/linux-v1.11.4/vido-linux-x86_64.tar.xz) · [APT · pacman · Flatpak · RPM](linux/README.md)
+[AppImage и AUR](linux/README.md#appimage) · [Установить Flatpak](https://github.com/canek565/vido/releases/download/linux-v1.11.4/Vido.flatpakref) · [Скачать для Linux (.deb)](https://github.com/canek565/vido/releases/download/linux-v1.11.4/vido_1.11.4_amd64.deb) · [Архив Linux x86-64](https://github.com/canek565/vido/releases/download/linux-v1.11.4/vido-linux-x86_64.tar.xz) · [APT · pacman · Flatpak · RPM](linux/README.md)
 
 </div>
 

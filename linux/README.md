@@ -2,6 +2,32 @@
 
 Нативное приложение на Rust для X11 и Wayland. Проверено на Debian 13.
 
+## AppImage
+
+Скачайте [Vido-x86_64.AppImage](https://github.com/canek565/vido/releases/download/linux-v1.11.4/Vido-x86_64.AppImage) и [контрольную сумму](https://github.com/canek565/vido/releases/download/linux-v1.11.4/Vido-x86_64.AppImage.sha256) в одну папку. Выполните в ней
+
+```sh
+sha256sum -c Vido-x86_64.AppImage.sha256 && chmod +x Vido-x86_64.AppImage
+./Vido-x86_64.AppImage
+```
+
+Если FUSE недоступен, используйте `./Vido-x86_64.AppImage --appimage-extract-and-run`. Внутри есть Node.js и yt-dlp. Для обработки файлов установите FFmpeg, для воспроизведения mpv. Необходимы системные библиотеки рабочего стола, tar и xz.
+
+## CachyOS и Arch · рецепт AUR
+
+Имя пакета — `vido-canek565-bin`. Установить его можно из репозитория исходников Vido даже до публикации в AUR. Установите git и base-devel, прочитайте [PKGBUILD](aur/PKGBUILD) перед запуском сборки от обычного пользователя.
+
+```sh
+git clone --depth 1 https://github.com/canek565/vido.git vido-source
+cd vido-source/linux/aur
+makepkg -si
+vido-canek565
+```
+
+После публикации в AUR станет доступна команда `paru -S vido-canek565-bin`. Пакет `vido` в AUR принадлежит другому проекту. Не устанавливайте несколько вариантов Vido одновременно.
+
+**Обновления AppImage и vido-canek565-bin.** Встроенная проверка при запуске и каждые четыре часа. Новая версия после проверки подписи устанавливается при выходе с пустой очередью в каталог пользователя. При следующем запуске исходный файл открывает новую версию. Версия пакета pacman и файл AppImage при этом не меняются. Рецепт AUR обновляется отдельно, для обновления пакета используйте `paru -Syu` после публикации. Для обновлений только через системный менеджер выберите репозиторий pacman ниже.
+
 ## Установка и обновления из репозиториев Vido
 
 Выберите один способ. Это собственные репозитории canek565 для x86-64. Подключение выполняется один раз. Установками из репозиториев управляет пакетный менеджер. Встроенное обновление остаётся у переносимой версии и отдельного DEB из Releases.
@@ -80,7 +106,7 @@ sudo dnf install vido
 Установите стабильный Rust с Cargo и зависимости пакета, затем выполните
 
 ```sh
-sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev libssl-dev curl xz-utils desktop-file-utils
+sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev libssl-dev curl xz-utils desktop-file-utils squashfs-tools makepkg pacman-package-manager
 bash linux/package.sh
 cargo test --locked --release
 PATH="$PWD/target/linux-tools/bin:$PATH" python3 linux/fixtures.py
@@ -89,3 +115,5 @@ PATH="$PWD/target/linux-tools/bin:$PATH" python3 linux/fixtures.py
 Для интеграционных тестов также требуется yt-dlp в PATH. Пакеты и контрольные суммы находятся в target/linux-dist. Для проверки обеих сборок в этом каталоге выполните `sha256sum -c SHA256SUMS-linux.txt`.
 
 Включены [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12) и [Node.js](https://nodejs.org/dist/v22.24.0/). Их лицензии приложены к сборке.
+
+Для сопровождающего пакета AUR после выпуска Linux запустите `bash linux/publish-aur.sh` в клоне на Arch Linux. Проверка сверит описание и контрольную сумму с GitHub. Для публикации нужен аккаунт AUR с зарегистрированным ключом SSH и настроенный Git. Команда `bash linux/publish-aur.sh --publish` отправляет только PKGBUILD и .SRCINFO.

@@ -58,3 +58,5 @@ mkdir "$stage/vido-linux-x86_64"
 cp -a "$app/." "$doc/." "$stage/vido.png" "$stage/vido-linux-x86_64/"
 XZ_OPT="-T3 -2" tar -C "$stage" -cJf "$out/vido-linux-x86_64.tar.xz" vido-linux-x86_64
 (cd "$out" && sha256sum "vido_${version}_amd64.deb" vido-linux-x86_64.tar.xz > SHA256SUMS-linux.txt)
+bash linux/appimage.sh
+bash linux/prepare-aur.sh
