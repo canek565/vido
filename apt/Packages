@@ -1,14 +1,14 @@
 Package: vido
-Version: 1.11.6
+Version: 1.11.7
 Architecture: amd64
 Maintainer: canek565 <282060643+canek565@users.noreply.github.com>
 Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6, ca-certificates, xz-utils, ffmpeg, mpv, xdg-utils, libnotify-bin, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxrandr2, libwayland-client0, libegl1, libgl1, fonts-dejavu-core, xdg-desktop-portal
 Recommends: xdg-desktop-portal-gtk | xdg-desktop-portal-kde, libgl1-mesa-dri
-Filename: ./vido_1.11.6_amd64.deb
-Size: 80358744
-MD5sum: f52c42abda0d5ceb01f436f8c0caf8fc
-SHA1: 6fbf0620e1111ec4560e61a677ca53caa2aec070
-SHA256: 445c1057fa331608b54d5412302d347d91674ebaa4cfdd272bd6dffc6e2a0135
+Filename: ./vido_1.11.7_amd64.deb
+Size: 80395556
+MD5sum: 5096212648357d4a3ef23a28bf820721
+SHA1: e9601ac842a4088cfb1d50c9fd64191ccd00f199
+SHA256: 2058afb203088b7f6873055138948857c2536ca4bcb65f1384b7ffbcd0de05bb
 Section: video
 Priority: optional
 Homepage: https://github.com/canek565/vido
