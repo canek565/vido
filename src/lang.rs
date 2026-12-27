@@ -29,6 +29,7 @@ pub fn tr(s: &'static str) -> &'static str {
         return s;
     }
     let (en, uk) = match s {
+        "Уже скачано" => ("Already downloaded", "Вже завантажено"),
         "Язык" => ("Language", "Мова"),
         "Свернуть в трей" => ("Hide in tray", "Згорнути до трея"),
         "Проверить уведомление" => {

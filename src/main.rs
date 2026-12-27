@@ -371,6 +371,7 @@ struct Vido {
 }
 impl Vido {
     fn persist(&mut self) {
+        self.library.saved = Default::default();
         let p = settings();
         let data = serde_json::to_vec(&(
             &self.history,

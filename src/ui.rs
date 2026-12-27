@@ -660,7 +660,9 @@ impl eframe::App for Vido {
                                     }
                                 }
                             });
-                        if let Some(recent) = &mut self.recent {
+                        self.library.saved.observe(ctx,&self.url,self.jobs.private,&self.history,&self.library.sources);
+                        let card = if self.url.trim().is_empty() { &mut self.recent } else { &mut self.library.saved.card };
+                        if let Some(recent) = card.as_mut() {
                             let hide = Frame::new()
                                 .fill(self.studio.panel(panel))
                                 .stroke(Stroke::new(1.0_f32, line))
@@ -672,7 +674,7 @@ impl eframe::App for Vido {
                                 })
                                 .inner;
                             if hide {
-                                self.recent = None;
+                                *card = None;
                             }
                         } else if self.rx.is_none()
                             && self.jobs.paused.is_none()
@@ -743,7 +745,7 @@ impl eframe::App for Vido {
                             return;
                         }
  if ui.checkbox(&mut self.jobs.private, crate::tr("Без истории до закрытия Vido")).changed() {
-                            if self.jobs.private { self.recent = None; }
+                            if self.jobs.private { self.recent = None; self.library.saved = Default::default(); }
                             ctx.request_repaint();
                         }
                         if self.jobs.private {

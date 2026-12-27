@@ -8,7 +8,7 @@ pub struct Sizes {
     pub largest: bool,
 }
 
-fn local_size(path: &Path) -> Option<u64> {
+pub(crate) fn local_size(path: &Path) -> Option<u64> {
     #[cfg(windows)]
     {
         use std::path::{Component, Prefix};

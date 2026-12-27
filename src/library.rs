@@ -1,4 +1,6 @@
 use super::*;
+#[path = "saved_match.rs"]
+mod saved_match;
 use std::path::Path;
 
 pub(crate) fn check_file(path: &Path, play: bool) -> Result<(), &'static str> {
@@ -111,6 +113,7 @@ pub struct FileActions {
 }
 #[derive(Default)]
 pub struct Library {
+    pub saved: saved_match::SavedMatch,
     pub picks: picks::Picks,
     pub export: export::Export,
     pub dates: dates::Dates,
