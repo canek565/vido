@@ -520,7 +520,7 @@ impl eframe::App for Vido {
                 );
                 self.updates.draw(
                     ui,
-                    Rect::from_min_size(pos2(logo.x + 110., top - 14.), vec2(128., 28.)),
+                    Rect::from_min_size(pos2(logo.x + 120., top - 14.), vec2(118., 28.)),
                     sub,
                     self.rx.is_none()
                         && self.jobs.workers.is_empty() && self.jobs.paused.is_none()
@@ -798,17 +798,33 @@ impl eframe::App for Vido {
                 let mut changed = false;
                 let mut settings_open = self.show_themes;
                 Window::new(crate::tr("Настройки"))
+                    .frame(Frame::window(&ctx.style()).corner_radius(20).inner_margin(16).stroke(Stroke::new(1.0_f32,mix(line,hi,0.26))))
                     .open(&mut settings_open)
                     .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
                     .resizable(false)
                     .collapsible(false)
                     .show(ctx, |ui| {
-                        ui.set_width(465.);
-                        let height=(screen.height()-170.).clamp(335.,440.);
-                        ui.set_min_height(height+50.);
-                        self.studio.tabs(ui);
+                        ui.set_width(516.);
+                        let height=(screen.height()-245.).clamp(285.,420.);
+                        ui.spacing_mut().item_spacing.y=10.;
+                        toolbar::settings_tabs(ui,&mut self.studio.tab,[field,a,hi,fg,line]);
+                        ui.horizontal(|ui|{
+                            ui.strong(crate::tr("Язык"));
+                            ui.with_layout(Layout::right_to_left(Align::Center),|ui|lang::select(ui));
+                        });
+                        ui.separator();
                         ScrollArea::vertical().id_salt(("preferences",self.studio.tab)).max_height(height).show(ui,|ui| {
-                        if self.studio.tab!=0 { self.studio.preferences(ui); return; }
+                        ui.set_min_height(height-2.);
+                        ui.spacing_mut().interact_size.y=27.;
+                        if self.studio.tab!=0 {
+                            self.studio.preferences(ui);
+                            if self.studio.tab == 2 {
+                                ui.separator();
+                                ui.strong(crate::tr("Темы оформления"));
+                                changed = theme_picker(ui, &mut self.theme);
+                            }
+                            return;
+                        }
  if ui.checkbox(&mut self.jobs.private, crate::tr("Без истории до закрытия Vido")).changed() {
                             if self.jobs.private { self.recent = None; }
                             ctx.request_repaint();
@@ -836,8 +852,7 @@ impl eframe::App for Vido {
                         ui.separator();
                         self.music_settings(ui);
                         ui.separator();
-                        ui.strong(crate::tr("Темы оформления"));
-                        changed = theme_picker(ui, &mut self.theme);
+                        if ui.button(format!("{}  →", crate::tr("Темы оформления"))).clicked() { self.studio.tab = 2; }
                             });
                     });
                 self.show_themes = settings_open;

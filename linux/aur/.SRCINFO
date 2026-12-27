@@ -1,6 +1,6 @@
 pkgbase = vido-canek565-bin
 	pkgdesc = Native Vido video and audio downloader by canek565 with signed per-user updates
-	pkgver = 1.11.4
+	pkgver = 1.11.5
 	pkgrel = 1
 	url = https://github.com/canek565/vido
 	arch = x86_64
@@ -27,7 +27,7 @@ pkgbase = vido-canek565-bin
 	depends = xz
 	options = !strip
 	options = !debug
-	source = vido-canek565-bin-1.11.4.tar.xz::https://github.com/canek565/vido/releases/download/linux-v1.11.4/vido-linux-x86_64.tar.xz
-	sha256sums = 57874fb787a1c5ff35199b6621056087f7bea8da59e003650605ac1fc9e43f06
+	source = vido-canek565-bin-1.11.5.tar.xz::https://github.com/canek565/vido/releases/download/linux-v1.11.5/vido-linux-x86_64.tar.xz
+	sha256sums = 807e77c7d6297efd3c357f2610922abb1dda7b307d5a99870265170d88a0ed7c
 
 pkgname = vido-canek565-bin

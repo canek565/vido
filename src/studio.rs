@@ -311,23 +311,6 @@ impl Studio {
             rx
         });
     }
-    pub fn tabs(&mut self, ui: &mut Ui) {
-        lang::select(ui);
-        ui.horizontal_wrapped(|ui| {
-            for (i, n) in [
-                crate::tr("Основные"),
-                crate::tr("Загрузка"),
-                crate::tr("Дизайн"),
-                if cfg!(windows) { "Windows" } else { "Linux" },
-            ]
-            .iter()
-            .enumerate()
-            {
-                ui.selectable_value(&mut self.tab, i, *n);
-            }
-        });
-        ui.separator();
-    }
     pub fn preferences(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 10.;
         match self.tab {

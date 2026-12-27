@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Notes)
+param([Parameter(Mandatory)][string]$Notes, [string]$LinuxNotes=$Notes)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $sha=git rev-parse HEAD
@@ -13,14 +13,15 @@ foreach($os in 'Linux','Windows'){
   $m=Get-Content "$dir/update.json" -Raw | ConvertFrom-Json
   if($m.version -ne $v){throw "Version mismatch $os"}
   $files=@('update.json','update.json.sig',$m.full.file)
-  if($linuxBuild){Copy-Item Vido.flatpakref "$dir/Vido.flatpakref"; $files+='Vido.flatpakref'; $files+=@("vido_${v}_amd64.deb",'Vido.flatpak','SHA256SUMS-linux.txt','Vido-x86_64.AppImage','Vido-x86_64.AppImage.sha256','vido-canek565-bin-aur.tar.gz')}
+  if($linuxBuild){Copy-Item Vido.flatpakref "$dir/Vido.flatpakref"; $files+='Vido.flatpakref'; $files+=@("vido_${v}_amd64.deb",'Vido.flatpak','SHA256SUMS-linux.txt','Vido-x86_64.AppImage','Vido-x86_64.AppImage.sha256')}
   else{$files+='Vido-Chrome.zip'; foreach($p in $m.patches){$files+=$p.file}}
   foreach($asset in @($m.full)+@($m.patches)){
     if($asset -and (Get-FileHash "$dir/$($asset.file)").Hash -ne $asset.sha256){throw 'Manifest mismatch'}
   }
   $r=(Invoke-RestMethod "$api/releases" -Headers $h) | Where-Object tag_name -eq $tag
   if(!$r){
-    $body=@{tag_name=$tag;target_commitish=$sha;name="Vido $v - $os x86-64";body=$Notes;draft=$true}|ConvertTo-Json
+    $text=if($linuxBuild){$LinuxNotes}else{$Notes}
+    $body=@{tag_name=$tag;target_commitish=$sha;name="Vido $v - $os x86-64";body=$text;draft=$true}|ConvertTo-Json
     $r=Invoke-RestMethod "$api/releases" -Headers $h -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
   }
   if($r.target_commitish -ne $sha){throw "Unexpected existing release $tag"}
