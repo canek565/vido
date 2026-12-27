@@ -1,6 +1,6 @@
 # Maintainer: canek565 <282060643+canek565@users.noreply.github.com>
 pkgname=vido-canek565-bin
-pkgver=1.11.5
+pkgver=1.11.6
 pkgrel=1
 pkgdesc='Native Vido video and audio downloader by canek565 with signed per-user updates'
 arch=('x86_64')
@@ -11,7 +11,7 @@ depends=('glibc' 'gcc-libs' 'ca-certificates' 'ffmpeg' 'mpv' 'xdg-utils' 'libnot
          'libglvnd' 'ttf-dejavu' 'xdg-desktop-portal' 'tar' 'xz')
 options=('!strip' '!debug')
 source=("$pkgname-$pkgver.tar.xz::$url/releases/download/linux-v$pkgver/vido-linux-x86_64.tar.xz")
-sha256sums=('807e77c7d6297efd3c357f2610922abb1dda7b307d5a99870265170d88a0ed7c')
+sha256sums=('b8619e02df6e6149864d221fae95cf2ee0a505fce96c5f69d7469556c18205e2')
 
 package() {
     cd "$srcdir/vido-linux-x86_64"

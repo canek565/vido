@@ -58,83 +58,9 @@ fn gradient(p: &Painter, r: Rect, radius: f32, rot: f32, a: Color32, b: Color32)
     }
     p.add(Shape::mesh(m));
 }
-fn scene(p: &Painter, r: Rect, bg: Color32, a: Color32, compact: bool, time: f32) {
-    let k = if compact { 0.69 } else { 0.92 };
-    let c = pos2(r.center().x, r.top() + if compact { 103. } else { 136. });
-    let glow = mix(bg, a, 0.41);
-    for i in (1..=64).rev() {
-        let t = i as f32 / 64.;
-        p.circle_filled(c, 330. * t, mix(bg, glow, (1. - t).powi(2)));
-    }
-    for j in 0..42 {
-        let f = j as f32 / 41.;
-        let points = (0..=100)
-            .map(|i| {
-                let u = i as f32 / 100.;
-                let wave = (u * 6.1 + 0.12 * (time * 0.5).sin() + f * 1.28 - 1.3).sin() * 0.39
-                    + (u * 9. - f * 2.1).sin() * 0.26;
-                pos2(
-                    r.left() + r.width() * u,
-                    c.y + k * (100. + wave * 123. + (f - 0.5) * 115.),
-                )
-            })
-            .collect::<Vec<_>>();
-        p.add(Shape::line(
-            points,
-            Stroke::new(0.85_f32, mix(bg, a, 0.10 + 0.23 * (f * 3.14).sin())),
-        ));
-    }
-    let c = c + vec2(0., k * 3. * (time * 1.4).sin());
-    let pale = mix(a, Color32::WHITE, 0.66);
-    for (x, y, z) in [
-        (-81., -27., 7.),
-        (79., 15., 8.),
-        (68., -41., 3.),
-        (-70., 40., 3.),
-    ] {
-        let mid = c + vec2(x, y) * k;
-        let pts = (0..8)
-            .map(|i| {
-                mid + Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4)
-                    * k
-                    * z
-                    * if i % 2 == 0 { 1. } else { 0.29 }
-            })
-            .collect();
-        p.add(Shape::convex_polygon(pts, pale, Stroke::NONE));
-    }
-    let rot = -0.17;
-    let turn = emath::Rot2::from_angle(rot);
-    let face = Rect::from_center_size(c, Vec2::splat(95. * k));
-    let deep = mix(a, Color32::BLACK, 0.38);
-    gradient(p, face.translate(vec2(1., 6.) * k), 28. * k, rot, a, deep);
-    gradient(p, face, 28. * k, rot, pale, a);
-    gradient(
-        p,
-        face.shrink(1.5),
-        27. * k,
-        rot,
-        mix(a, Color32::WHITE, 0.37),
-        mix(a, deep, 0.3),
-    );
-    for (dy, col) in [(3., deep), (0., Color32::WHITE)] {
-        for (x, y, u, v) in [
-            (0., -26., 0., 10.),
-            (-18., -5., 0., 13.),
-            (18., -5., 0., 13.),
-            (-19., 27., 19., 27.),
-        ] {
-            let ends = [
-                c + turn * vec2(x, y + dy) * k,
-                c + turn * vec2(u, v + dy) * k,
-            ];
-            p.line_segment(ends, Stroke::new(9. * k, col));
-            for pt in ends {
-                p.circle_filled(pt, 4.5 * k, col);
-            }
-        }
-    }
-}
+#[path="home.rs"]
+mod home;
+use home::{hero,scene,modes};
 fn arrow(p: &Painter, c: Pos2, color: Color32) {
     let s = Stroke::new(2.0f32, color);
     p.line_segment([c - vec2(0., 9.), c + vec2(0., 3.)], s);
@@ -213,7 +139,7 @@ impl Vido {
             let music = separate && self.q >= MP3;
             ui.label(
                 RichText::new(if music {
-                    "MP3"
+                    QUAL[self.q]
                 } else if separate {
                     crate::tr("Видео")
                 } else {
@@ -470,13 +396,15 @@ impl eframe::App for Vido {
                 let width = (screen.width() - 64.).min(738.);
                 let left = screen.center().x - width / 2.;
                 let p = ui.painter().clone();
-                let compact = screen.height() < 640.
+                let compact = screen.height() < 640. || !self.error.is_empty() || !self.jobs.details.is_empty()
                     || self.rx.is_some()
                     || self.jobs.paused.is_some()
                     || self.recent.is_some();
                 let shift = ((screen.height() - 670.) * 0.28).clamp(0., 105.);
                 let time = ctx.input(|i| i.time) as f32;
-                scene(&p, screen.translate(vec2(0., shift)), bg, a, compact, time); self.studio.background(&p,screen,bg);
+                let scale=(width/780.).min(if compact{0.66}else{0.98});
+                let center=pos2(left+width*0.80,screen.top()+shift+if compact{144.}else{181.});
+                scene(&p, screen, bg, a, center, time*0.6); self.studio.background(&p,screen,bg);
                 if ctx.input(|i| i.focused) {
                     ctx.request_repaint_after(std::time::Duration::from_millis(48));
                 }
@@ -531,43 +459,16 @@ impl eframe::App for Vido {
                 );
                 let end = left + width;
                 self.toolbar_buttons(ui, screen, top, [panel, a, hi, fg, line]);
-                let y = screen.top() + shift + if compact { 177. } else { 232. };
-                let size = (width * 0.071).clamp(30., 47.);
-                let mut job = text::LayoutJob::default();
-                for (s, col) in [(crate::tr("Скачать "), fg), (crate::tr("видео"), hi), (crate::tr(" по ссылке"), fg)]
-                {
-                    job.append(
-                        s,
-                        0.,
-                        TextFormat {
-                            font_id: bold(size),
-                            color: col,
-                            extra_letter_spacing: -1.25,
-                            ..Default::default()
-                        },
-                    );
-                }
-                let title = p.layout_job(job);
-                p.galley(
-                    pos2(
-                        screen.center().x - title.size().x / 2.,
-                        y - title.size().y / 2.,
-                    ),
-                    title,
-                    fg,
-                );
-                p.text(
-                    pos2(screen.center().x, y + if compact { 38. } else { 47. }),
-                    Align2::CENTER_CENTER,
-                    if self.jobs.private {
-                        "Без истории · Новые задачи не сохраняются после выхода"
-                    } else {
-                        crate::tr("Вставьте ссылку, выберите качество и скачайте видео")
-                    },
-                    FontId::proportional(if compact { 15. } else { 17. }),
-                    sub,
-                );
-                let form_y = y + if compact { 65. } else { 84. };
+                let y=screen.top()+shift+if compact{144.}else{181.};
+                let size=(width*0.070).min(if compact{38.}else{51.});
+                let word=match self.q {MP3=>"MP3",q if q>MP3=>"WAV",_=>tr("видео")};
+                let title=format!("{}{}",tr("Скачать "),word);
+                let size=size*((width*0.61)/p.layout_no_wrap(title.clone(),bold(size),fg).size().x).min(1.);
+                p.text(pos2(left+5.,y-size*0.55),Align2::LEFT_CENTER,title,bold(size),fg);
+                p.text(pos2(left+5.,y+size*0.55),Align2::LEFT_CENTER,tr(" по ссылке").trim(),bold(size),hi);
+                hero(&p,center,scale,a,time,self.q>=MP3);
+                let form_y=y+if compact{78.}else{107.};
+                let focus=ctx.animate_bool_with_time(Id::new("link_focus"),ctx.memory(|m|m.has_focus(Id::new("video_link"))),0.18);
                 ui.scope_builder(
                     UiBuilder::new().max_rect(Rect::from_min_max(
                         pos2(left, form_y),
@@ -578,17 +479,34 @@ impl eframe::App for Vido {
                         ui.style_mut().override_font_id = Some(FontId::proportional(15.));
                         Frame::new()
                             .fill(self.studio.panel(panel))
-                            .corner_radius(20)
-                            .stroke(Stroke::new(1.0f32, line))
+                            .corner_radius(24)
+                            .shadow(Shadow{offset:[0,10],blur:28,spread:0,color:Color32::from_black_alpha(38)})
+                            .stroke(Stroke::new(1.0f32, mix(line,hi,0.24)))
                             .inner_margin(18)
                             .show(ui, |ui| {
                                 ui.set_width(width - 38.);
                                 let mut enter = false;
+                                let old=self.q;
+                                ui.horizontal(|ui|{
+                                    modes(ui,&mut self.q,[field,fg,hi,a]);
+                                    ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                                            if ui
+                                                .add_sized([128., 36.], Button::new(format!("+  {}",tr("Список"))))
+                                                .on_hover_text(crate::tr("Добавить несколько ссылок"))
+                                                .clicked()
+                                            {
+                                                if studio::playlist_url(self.url.trim()){self.jobs.append_links(&self.url);self.url.clear();}self.jobs.list = true;
+                                            }
+                                    });
+                                });
+                                if self.q!=old {self.persist();}
+                                if self.jobs.private {ui.weak(tr("Без истории до закрытия Vido"));}
+
                                 Frame::new()
                                     .fill(field)
                                     .corner_radius(12)
-                                    .stroke(Stroke::new(1.0f32, line))
-                                    .inner_margin(7)
+                                    .stroke(Stroke::new(1.35_f32, mix(line,hi,focus)))
+                                    .inner_margin(9)
                                     .show(ui, |ui| {
                                         ui.horizontal(|ui| {
                                             let (link, _) = ui.allocate_exact_size(
@@ -608,8 +526,8 @@ impl eframe::App for Vido {
                                                 Stroke::new(1.7_f32, sub),
                                             );
                                             let res = ui.add_sized(
-                                                [ui.available_width() - 228., 38.],
-                                                TextEdit::singleline(&mut self.url)
+                                                [ui.available_width() - 120., 38.],
+                                                TextEdit::singleline(&mut self.url).id(Id::new("video_link"))
                                                     .frame(false)
                                                     .vertical_align(Align::Center)
                                                     .hint_text(
@@ -620,13 +538,6 @@ impl eframe::App for Vido {
                                             );
                                             enter = res.lost_focus()
                                                 && ui.input(|i| i.key_pressed(Key::Enter));
-                                            if ui
-                                                .add_sized([96., 38.], Button::new(crate::tr("Список")))
-                                                .on_hover_text(crate::tr("Добавить несколько ссылок"))
-                                                .clicked()
-                                            {
-                                                if studio::playlist_url(self.url.trim()){self.jobs.append_links(&self.url);self.url.clear();}self.jobs.list = true;
-                                            }
                                             if ui
                                                 .add_sized(
                                                     [108., 38.],
@@ -686,6 +597,8 @@ impl eframe::App for Vido {
                                     );
                                     let b = b.on_hover_cursor(CursorIcon::PointingHand);
                                     let t = ctx.animate_bool(b.id, b.hovered());
+                                    let r = r.translate(vec2(0.,if b.is_pointer_button_down_on(){2.}else{-t*1.5}));
+                                    p.rect_filled(r.translate(vec2(0.,3.)),13,mix(a,field,0.48));
                                     gradient(
                                         &p,
                                         r,
@@ -698,7 +611,7 @@ impl eframe::App for Vido {
                                         p.layout_no_wrap(label.into(), bold(17.), Color32::WHITE);
                                     arrow(
                                         &p,
-                                        r.center() - vec2(title.size().x / 2. + 6., 0.),
+                                        r.center() - vec2(title.size().x / 2. + 6., t*(time*5.).sin()*2.),
                                         Color32::WHITE,
                                     );
                                     p.galley(
@@ -766,7 +679,7 @@ impl eframe::App for Vido {
                             && !self.jobs.hold
                             && self.jobs.details.is_empty()
                         {
-                            ui.add_space(if compact { 0. } else { 9. });
+                            ui.add_space(if compact { 0. } else { 6. });
                             ui.vertical_centered(|ui| {
                                 ui.label(
                                     RichText::new(
@@ -775,13 +688,17 @@ impl eframe::App for Vido {
                                     .color(hi)
                                     .font(bold(14.)),
                                 );
-                                ui.label(
-                                    RichText::new(
-                                        "YouTube  ·  TikTok  ·  Instagram  ·  Reddit  ·  и другие",
-                                    )
-                                    .color(sub)
-                                    .size(14.),
-                                );
+                                let (strip,_)=ui.allocate_exact_size(vec2(432.,24.),Sense::hover());
+                                for (offset, name, color) in [
+                                    (-182.,"YouTube",0xff525b),(-91.,"TikTok",0x23cfc0),
+                                    (5.,"Instagram",0xe969ae),(100.,"Reddit",0xff7949),(180.,"Vimeo",0x419cf6)
+                                ] {
+                                    let mid=strip.center()+vec2(offset,0.);
+                                    let text=p.layout_no_wrap(name.into(),FontId::proportional(14.),sub);
+                                    let start=mid-text.size()*0.5;
+                                    p.circle_filled(pos2(start.x-10.,mid.y),3.5,rgb(color));
+                                    p.galley(start,text,sub);
+                                }
                             });
                         }
                     },
